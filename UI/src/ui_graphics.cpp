@@ -198,12 +198,12 @@ void DrawQD(ImVec2 center, char orientation, const char *label) {
   if (orientation == 'V') { // Full vertical QD: top and bottom triangles
     // Top triangle (apex pointing up)
     ImVec2 top_apex = center + ImVec2(0.0f, -QD_GAP * 0.5f - QD_HEIGHT);
-    ImVec2 top_bl   = center + ImVec2(-QD_WIDTH * 0.5f, -QD_GAP * 0.5f);
-    ImVec2 top_br   = center + ImVec2(QD_WIDTH * 0.5f, -QD_GAP * 0.5f);
+    ImVec2 top_bl = center + ImVec2(-QD_WIDTH * 0.5f, -QD_GAP * 0.5f);
+    ImVec2 top_br = center + ImVec2(QD_WIDTH * 0.5f, -QD_GAP * 0.5f);
 
     // Bottom triangle (apex pointing down)
-    ImVec2 bot_tl   = center + ImVec2(-QD_WIDTH * 0.5f, QD_GAP * 0.5f);
-    ImVec2 bot_tr   = center + ImVec2(QD_WIDTH * 0.5f, QD_GAP * 0.5f);
+    ImVec2 bot_tl = center + ImVec2(-QD_WIDTH * 0.5f, QD_GAP * 0.5f);
+    ImVec2 bot_tr = center + ImVec2(QD_WIDTH * 0.5f, QD_GAP * 0.5f);
     ImVec2 bot_apex = center + ImVec2(0.0f, QD_GAP * 0.5f + QD_HEIGHT);
 
     dl->AddTriangleFilled(top_apex, top_bl, top_br, bk_color);
@@ -219,12 +219,12 @@ void DrawQD(ImVec2 center, char orientation, const char *label) {
   } else if (orientation == 'H') { // Full horizontal QD: left and right triangles
     // Left triangle (apex pointing left)
     ImVec2 l_apex = center + ImVec2(-QD_GAP * 0.5f - QD_HEIGHT, 0.0f);
-    ImVec2 l_tr   = center + ImVec2(-QD_GAP * 0.5f, -QD_WIDTH * 0.5f);
-    ImVec2 l_br   = center + ImVec2(-QD_GAP * 0.5f, QD_WIDTH * 0.5f);
+    ImVec2 l_tr = center + ImVec2(-QD_GAP * 0.5f, -QD_WIDTH * 0.5f);
+    ImVec2 l_br = center + ImVec2(-QD_GAP * 0.5f, QD_WIDTH * 0.5f);
 
     // Right triangle (apex pointing right)
-    ImVec2 r_tl   = center + ImVec2(QD_GAP * 0.5f, -QD_WIDTH * 0.5f);
-    ImVec2 r_bl   = center + ImVec2(QD_GAP * 0.5f, QD_WIDTH * 0.5f);
+    ImVec2 r_tl = center + ImVec2(QD_GAP * 0.5f, -QD_WIDTH * 0.5f);
+    ImVec2 r_bl = center + ImVec2(QD_GAP * 0.5f, QD_WIDTH * 0.5f);
     ImVec2 r_apex = center + ImVec2(QD_GAP * 0.5f + QD_HEIGHT, 0.0f);
 
     dl->AddTriangleFilled(l_apex, l_tr, l_br, bk_color);
@@ -239,8 +239,8 @@ void DrawQD(ImVec2 center, char orientation, const char *label) {
     }
   } else if (orientation == 'L') { // Left triangle only (apex on left, flat base on right)
     ImVec2 l_apex = center + ImVec2(-QD_HEIGHT, 0.0f);
-    ImVec2 l_tr   = center + ImVec2(0.0f, -QD_WIDTH * 0.5f);
-    ImVec2 l_br   = center + ImVec2(0.0f, QD_WIDTH * 0.5f);
+    ImVec2 l_tr = center + ImVec2(0.0f, -QD_WIDTH * 0.5f);
+    ImVec2 l_br = center + ImVec2(0.0f, QD_WIDTH * 0.5f);
 
     dl->AddTriangleFilled(l_apex, l_tr, l_br, bk_color);
     dl->AddTriangle(l_apex, l_tr, l_br, line_color, edge_thk);
@@ -250,8 +250,8 @@ void DrawQD(ImVec2 center, char orientation, const char *label) {
       dl->AddText(center + ImVec2(-text_size.x * 0.5f, -QD_WIDTH * 0.5f - text_size.y - 4.0f), line_color, label);
     }
   } else if (orientation == 'R') { // Right triangle only (flat base on left, apex on right)
-    ImVec2 r_tl   = center + ImVec2(0.0f, -QD_WIDTH * 0.5f);
-    ImVec2 r_bl   = center + ImVec2(0.0f, QD_WIDTH * 0.5f);
+    ImVec2 r_tl = center + ImVec2(0.0f, -QD_WIDTH * 0.5f);
+    ImVec2 r_bl = center + ImVec2(0.0f, QD_WIDTH * 0.5f);
     ImVec2 r_apex = center + ImVec2(QD_HEIGHT, 0.0f);
 
     dl->AddTriangleFilled(r_apex, r_tl, r_bl, bk_color);
@@ -440,7 +440,7 @@ void DrawIgniter(ImVec2 center) {
 }
 
 void DrawReadout(ImVec2 center, ImVec2 attach_point, const char *name, const char *unit, float reading,
-                 char attach_direction) {
+                 char attach_direction, ImU32 text_col, ImU32 unit_col) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
 
   char text_buf[20];
@@ -461,8 +461,8 @@ void DrawReadout(ImVec2 center, ImVec2 attach_point, const char *name, const cha
   dl->AddRectFilled(rect_tl, rect_br, PID_COLOR_READOUT_BOX, 5);
   dl->AddRect(rect_tl, rect_br, PID_COLOR_OUTLINE, 5);
 
-  dl->AddText(center - text_size / 2 - ImVec2(max_text_size.x, 0) * 0.35, PID_COLOR_READOUT_BOX_TEXT, text_buf);
-  dl->AddText(center - ImVec2(0, unit_label_size.y / 2) + ImVec2(max_text_size.x, 0) * 0.35, PID_COLOR_OUTLINE, unit);
+  dl->AddText(center - text_size / 2 - ImVec2(max_text_size.x, 0) * 0.35, text_col, text_buf);
+  dl->AddText(center - ImVec2(0, unit_label_size.y / 2) + ImVec2(max_text_size.x, 0) * 0.35, unit_col, unit);
 
   int flip = 1;
   if (attach_direction == 'b') {
