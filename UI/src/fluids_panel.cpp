@@ -28,7 +28,7 @@ void fluids_panel() {
   ImVec2 diagram_offset = canvasOrigin + ImVec2(400, 300);
   ImDrawList *dl = ImGui::GetWindowDrawList();
 
-  ImVec2 canvasSize = {1400, 1100};
+  ImVec2 canvasSize = {1700, 1100};
 
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
@@ -100,6 +100,7 @@ void fluids_panel() {
       if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
         if (last_clicked_valve == i) { // TODO - check if state hasn't changed since we clicked
           valve.state = valve.state == VALVE_CLOSE ? VALVE_OPEN : VALVE_CLOSE;
+          send_valve_command();
           last_clicked_valve = std::nullopt;
         } else {
           last_clicked_valve = (valve_id)i;
@@ -153,7 +154,7 @@ void fluids_panel() {
         fill_level = 0.5;
       }
 
-      DrawTank(center, pitem.name, col, fill_level);
+      DrawTank(center, pitem.name, col, tank_fill);
     } else if (pitem.pid_type == PID_Type::Large_Nozzle) {
       DrawLargeNozzle(center);
     } else if (pitem.pid_type == PID_Type::Small_Nozzle) {
@@ -166,6 +167,8 @@ void fluids_panel() {
       DrawCheckValve(center, pitem.orientation);
     } else if (pitem.pid_type == PID_Type::ManualValve) {
       DrawManualValve(center, pitem.name);
+    } else if (pitem.pid_type == PID_Type::QD) {
+      DrawQD(center, pitem.orientation, pitem.name);
     }
   }
 
