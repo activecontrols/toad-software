@@ -109,91 +109,19 @@ void ThrottleValve::update(bool log_csv) {
 
 namespace ThrottleValves {
 
-ThrottleValve ox_valve(CAN_ID_STEPPER_OX, RS485s::enc_ox, ENCODER_ID);
-ThrottleValve fu_valve(CAN_ID_STEPPER_FU, RS485s::enc_fu, ENCODER_ID);
+// TODO - set encoder ID?
+ThrottleValve ox_valve(CAN_ID_STEPPER_OX, ENC_OX_RS485_BUS, PIN_ENC_OX_SEL, 0);
+ThrottleValve fu_valve(CAN_ID_STEPPER_FU, ENC_FU_RS485_BUS, PIN_ENC_FU_SEL, 0);
 
-// Templated position command function
-template <ThrottleValve &valve, bool is_ox> void set_position_cmd(const char *cmd) {
-  float angle = 0.0f;
-  if (sscanf(cmd, "%f", &angle) != 1) {
-    if constexpr (is_ox) {
-      CommsSerial.println("Usage: set_ox_position <angle>");
-    } else {
-      CommsSerial.println("Usage: set_fu_position <angle>");
-    }
-    return;
-  }
-  valve.set_position(angle);
-}
-
-// Templated speed command function
-template <ThrottleValve &valve, bool is_ox> void set_speed_cmd(const char *cmd) {
-  int16_t spd;
-  if (sscanf(cmd, "%hd", &spd) != 1) {
-    if constexpr (is_ox) {
-      CommsSerial.println("Usage: set_ox_speed <rpm>");
-    } else {
-      CommsSerial.println("Usage: set_fu_speed <rpm>");
-    }
-    return;
-  }
-  valve.set_speed(spd);
-}
-
-// Templated get position command function
-template <ThrottleValve &valve> void get_position_cmd() {
-  float pos = 0.0f;
-
-  if (!valve.read_position(&pos)) {
-    CommsSerial.println("Failed to read encoder position\n");
+void print_angle(void) {
+  float out = 0.0f;
+  if (ox_valve.encoder.read_pos(&out)) {
+    CommsSerial.printf("angle: %.2f\r\n", out * 360.0f);
   } else {
-    CommsSerial.printf("Position: %.2f deg\n", pos);
+    CommsSerial.println("Angle read failed\r\n");
   }
-}
 
-// Templated stop command function
-template <ThrottleValve &valve> void stop_valve_cmd() {
-  valve.stop();
-}
-
-// Templated zero encoder command function
-template <ThrottleValve &valve> void zero_encoder_cmd() {
-  valve.zero_encoder();
-}
-
-// This probably won't be used for static test / actual vehicle because control code should go somewhere else
-// This should probably be removed
-void motor_follow_profile_cmd(const char *cmd) {
-  csv_time_start_ms = millis();
-  CommsSerial.print("Time (s),Error (deg),Target Speed (rpm),Current Angle (deg),Target Angle (deg)\n");
-
-  bool do_log = false; // wait for command from the python script before logging
-  for (;;) {
-    char cmd = ' ';
-    while (CommsSerial.available()) {
-      cmd = CommsSerial.read();
-
-      // "goto" command and "quit" command
-      if (cmd == 'g' || cmd == 'q') {
-        break;
-      }
-    }
-
-    if (cmd == 'q')
-      break;
-
-    if (cmd == 'g') {
-      String arg = CommsSerial.readStringUntil('\n');
-
-      float target_pos = arg.toFloat();
-
-      ox_valve.set_position(target_pos);
-      do_log = true; // log the next control loop update so the python script has new data to work with
-    }
-
-    update(do_log);
-    do_log = false;
-  }
+  return;
 }
 
 // TODO - don't just return true here!
