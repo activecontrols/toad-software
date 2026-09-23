@@ -54,7 +54,7 @@ void setup() {
   all_modules_ok &= can_begin();
   all_modules_ok &= RS485s::begin();
   all_modules_ok &= PressureSensors::begin();
-  // all_modules_ok &= TemperatureSensors::begin();
+  all_modules_ok &= TemperatureSensors::begin(); // problematic
   all_modules_ok &= ThrottleValves::begin();
   all_modules_ok &= SolenoidValves::begin();
   all_modules_ok &= TVC_Actuators::begin();
