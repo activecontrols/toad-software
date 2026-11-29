@@ -86,7 +86,7 @@ bool write_memory(uint32_t addr, uint8_t* data, uint16_t len)
 {
     ExitMsgOnFail(addr % 2 == 0, "write_memory(): addr must be a multiple of 2");
     ExitMsgOnFail(len != 0, "write_memory(): len must be nonzero");
-    ExitMsgOnFail(len > 256, "write_memory(): len must be no greater than 256 bytes");
+    ExitMsgOnFail(len <= 256, "write_memory(): len must be no greater than 256 bytes");
 
     uint16_t byte_count_to_write = len;
 
@@ -118,23 +118,24 @@ bool write_memory(uint32_t addr, uint8_t* data, uint16_t len)
 
     // maximum required length is (1 byte for length) + (up to 256 bytes data) + (1 byte checksum) = 258 bytes
     uint8_t mosi_data[258];
+    size_t put_idx = 0;
     memset(mosi_data, 0xFF, sizeof(mosi_data));
 
-    mosi_data[0] = (byte_count_to_write - 1); // first byte is 1 less than the number of bytes to write
+    mosi_data[put_idx++] = (byte_count_to_write - 1); // first byte is 1 less than the number of bytes to write
 
     // next len bytes are the data
-    memcpy(mosi_data + 1, data, len);
+    memcpy(mosi_data + put_idx, data, len);
+    put_idx += len;
 
-    // last byte is checksum
+    // last byte is checksum over all data
     uint8_t checksum = 0;
-    for (uint16_t i = 0; i < len; ++i)
+    for (uint16_t i = 0; i < put_idx; ++i)
     {
-        checksum = (checksum ^ data[i]);
+        checksum = (checksum ^ mosi_data[i]);
     }
-    mosi_data[byte_count_to_write + 1] = checksum;
+    mosi_data[put_idx++] = checksum;
 
-    // number of bytes to put on bus is (1 byte for data length) + (byte count) + (1 byte for checksum)
-    ExitOnFail(Prog_API::spi_transfer(mosi_data, nullptr, byte_count_to_write + 2));
+    ExitOnFail(Prog_API::spi_transfer(mosi_data, nullptr, put_idx));
 
     ExitOnFail(get_ack());
     return true;
