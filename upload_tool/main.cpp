@@ -20,6 +20,7 @@ bool program(FILE* f);
 
 int main(int argc, char* argv[])
 {
+
     if (argc != 4)
     {
         std::cerr << "Usage:\nupload_tool USB <serial port or tty> <path to .bin>\nOR\nupload_tool CAN <path to .bin>" << std::endl;
@@ -42,7 +43,7 @@ int main(int argc, char* argv[])
 
     if (!serial.open(argv[2]))
     {
-        std::cerr << "Failed to open serial port: '" << argv[3] << "'" << std::endl;
+        std::cerr << "Failed to open serial port: '" << argv[2] << "'" << std::endl;
         fclose(f);
         return -1;
     }
@@ -54,11 +55,13 @@ int main(int argc, char* argv[])
     return 0;
 }
 
+
 bool program(FILE* f)
 {
+    // Determine file size
     fseek(f, 0, SEEK_END);
     long file_size = ftell(f);
-    fseek(f, 0, SEEK_SET); // Restore original position
+    fseek(f, 0, SEEK_SET);
 
     if (file_size <= 0)
     {

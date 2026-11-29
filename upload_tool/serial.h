@@ -1,17 +1,18 @@
 #pragma once
 #include "stdlib.h"
 #include <cstdint>
+#include <libserialport.h>
 
 class Serial
 {
 private:
+    sp_port* port = nullptr;
     bool _is_open = false;
-    int tty_fd;
 public:
     Serial();
     ~Serial();
 
-    bool open(const char* fp);
+    bool open(const char* fp, int bitrate = 115200);
     bool close(void);
 
     size_t write(const char* data, size_t len);

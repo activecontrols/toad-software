@@ -131,7 +131,8 @@ bool enter_bootloader() {
   pinMode(PIN_H7_BOOT, BOOT_MODE_FLASH);
   reset_h7();
 
-  Prog_SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+  // AN2606[322] - max frequency is 8MHz
+  Prog_SPI.beginTransaction(SPISettings(8000000, MSBFIRST, SPI_MODE0));
   digitalWrite(PIN_PROG_SPI_CS, LOW);
 
   prog_state = prog_state_t::BOOTLOADER;

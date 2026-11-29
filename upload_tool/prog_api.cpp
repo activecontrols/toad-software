@@ -11,11 +11,9 @@ using namespace CAN_Programmer;
 For Serial communications: messages are sent as follows:
 raw_data[0] = len
 raw_data[1] = cmd_id
-raw_data[2] = data[0]
-...
-raw_data[len + 1] = data[len - 1]
+raw_data[2:end] = data[0:end]
 
-(the len encodes the length of the data[], excluding the cmd_id)
+With raw_data[] being 2 bytes longer than data[] to encode length and command id.
 
 All communications are initiated from the host side, and the G4 is expected to reply to every message.
 

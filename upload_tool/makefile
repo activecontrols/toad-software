@@ -2,6 +2,7 @@
 CXX      := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -O0 -g
 CPPFLAGS := -MMD -MP
+LDFLAGS  := -lserialport
 
 # Directories and files
 BUILD_DIR := build
