@@ -69,7 +69,7 @@ void print_error(msg_error_t error_msg)
     // using temp buf to add null terminator in case the data is malformed and lacks one
     char tmp[sizeof(msg_error_t::msg) + 1];
 
-    memcpy(tmp, error_msg.msg, sizeof(tmp));
+    memcpy(tmp, error_msg.msg, sizeof(error_msg.msg));
 
     // Insert null-terminator for safety
     tmp[sizeof(tmp) - 1] = 0;
