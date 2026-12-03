@@ -9,9 +9,22 @@
 // See also: https://github.com/whickmott/MKSServoCAN/blob/main/src/MKSServoCAN.cpp
 
 void MksServo57D::begin() {
-  // Send empty frame to get motor status/state
+  // Motor connection check.
+  // Sends a read encoder command, listens for and verifies the response.
+  constexpr uint8_t CMD_READ_ENCODER = 0x30;
+
   std::array<uint8_t, 0> data{};
-  send_frame(0x40, data);
+  send_frame(CMD_READ_ENCODER, data);
+
+  // Receive encoder response
+  std::array<uint8_t, 6> out{};
+
+  if (!receive_frame(can_id, CMD_READ_ENCODER, out)) {
+
+    CommsSerial.printf("Throttle valve servo (CAN ID 0x%03X) failed connection test.\n", can_id);
+
+    return;
+  }
 }
 
 // Command the speed and acceleration of the motor. See [72].

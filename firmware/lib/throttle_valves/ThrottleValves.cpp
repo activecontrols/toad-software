@@ -160,6 +160,7 @@ bool ThrottleValve::zero_valve() {
   while (current_us - init_us < timeout_us) {
     if (!update_position(&current_angle, &current_us)) {
       stop();
+      // Error: Encoder read failed
       CommsSerial.println("Valve Zero: Failed. Encoder read error in initial movement check.");
       return false;
     }
@@ -188,6 +189,7 @@ bool ThrottleValve::zero_valve() {
   // Report an error if it didn't move
   if (!moved) {
     stop();
+    // Error: Valve angle never changed
     CommsSerial.println("Valve Zero: Failed. Motor never moved");
     return false;
   }
@@ -208,6 +210,7 @@ bool ThrottleValve::zero_valve() {
   while (current_us - init_us < timeout_us) {
     if (!update_position(&current_angle, &current_us)) {
       stop();
+      // Error: Encoder read failed
       CommsSerial.println("Valve Zero: Failed. Encoder read error in stop listener loop.");
       return false;
     }
@@ -256,7 +259,12 @@ bool ThrottleValve::zero_valve() {
 
   // ================== Stop and Return ==================
   stop();
-  CommsSerial.printf("Valve Zero: %s. Final Angle: %f\n", success ? "Successful" : "Failed", current_angle);
+  if (success) {
+    CommsSerial.printf("Valve Zero: Successful. Final Angle: %f\n", current_angle);
+  } else {
+    // Error: Valve never stopped
+    CommsSerial.printf("Valve Zero: Failed. Final Angle: %f\n", current_angle);
+  }
   return success;
 }
 
