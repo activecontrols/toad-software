@@ -2,8 +2,8 @@
 
 #include "CommsSerial.h"
 #include "ErrorCounters.h"
-#include "fdcan_toad.h"
 #include "ec_pins.h" // for can_tvc
+#include "fdcan_toad.h"
 
 #include <array>
 #include <stdint.h>
@@ -63,6 +63,57 @@ private:
     if (can_tvc.write(msg) == 0) {
       ErrorCounters::increment(ErrorCounters::motor_CAN_tx);
     }
+  }
+
+  // Listen for a CAN message matching expected parameters.
+  // Unmatching messages are discarded
+  template <size_t N>
+  bool receive_frame(uint32_t expected_id, uint8_t expected_cmd, std::array<uint8_t, N> &out,
+                     uint32_t timeout_ms = 20) {
+    static_assert(N + 2 <= 8, "CAN 2.0 has a max frame length of 8 bytes.");
+
+    uint32_t start_ms = millis();
+
+    // Wait for a message
+    while (millis() - start_ms < timeout_ms) {
+
+      if (can_tvc.available() == 0) {
+        delay(1);
+        continue;
+      }
+
+      CanMsg msg = can_tvc.read();
+
+      // Validate message
+      if (msg.data_length != N + 2)
+        continue;
+
+      if (msg.id != expected_id)
+        continue;
+
+      if (msg.data[0] != expected_cmd)
+        continue;
+
+      // Calculate checksum
+      uint8_t checksum = static_cast<uint8_t>(msg.id);
+
+      for (size_t i = 0; i < N + 1; i++) {
+        checksum += msg.data[i];
+      }
+
+      // Verify checksum
+      if (checksum != msg.data[N + 1])
+        continue;
+
+      // Extract data
+      for (size_t i = 0; i < N; i++) {
+        out[i] = msg.data[i + 1];
+      }
+
+      return true;
+    }
+
+    return false;
   }
 
   uint16_t can_id;
