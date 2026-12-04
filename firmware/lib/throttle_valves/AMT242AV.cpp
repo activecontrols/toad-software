@@ -8,6 +8,8 @@
 AMT242AV::AMT242AV(RS485Device &device, uint8_t encoder_address) : device(device), encoder_address_(encoder_address) {}
 
 void AMT242AV::begin() {
+  // Encoder connection check.
+  // Sends a read encoder command, listens for and verifies the response.
   float initial_position = 0.0f;
 
   if (!read_pos(&initial_position)) {

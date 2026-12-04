@@ -128,6 +128,7 @@ bool ThrottleValve::zero_valve() {
   float logging_angle = 0.0f;
   if (!read_position(&logging_angle)) {
     stop();
+    CommsSerial.println("Valve Zero: Failed. Initial encoder read failed.");
     return false;
   }
   CommsSerial.printf("Valve Zero: About to Move Backward: %f\n", logging_angle);
@@ -148,6 +149,7 @@ bool ThrottleValve::zero_valve() {
   // Initialize angle reading vars
   if (!read_position(&prev_angle)) {
     stop();
+    CommsSerial.println("Valve Zero: Failed. Second encoder read failed.");
     return false;
   }
   init_angle = prev_angle;
@@ -201,6 +203,7 @@ bool ThrottleValve::zero_valve() {
   // Update timing/angle vars
   if (!read_position(&prev_angle)) {
     stop();
+    CommsSerial.println("Valve Zero: Failed. Encoder read error before stop detection.");
     return false;
   }
   prev_us = micros();
@@ -237,11 +240,15 @@ bool ThrottleValve::zero_valve() {
       stop();
       delay(2);
       success = zero_encoder();
+      if (!success) {
+        CommsSerial.println("Valve Zero: Failed. Encoder zero command failed to transmit.");
+      }
       break;
     }
 
     // Cancel when comms serial is available
     if (CommsSerial.available()) {
+      CommsSerial.println("Valve Zero: Cancelled by user.");
       break;
     }
 
@@ -255,6 +262,10 @@ bool ThrottleValve::zero_valve() {
     print_position_clock++;
 
     delay(10);
+  }
+
+  if (current_us - init_us >= timeout_us) {
+    CommsSerial.println("Valve Zero: Timed out.");
   }
 
   // ================== Stop and Return ==================
