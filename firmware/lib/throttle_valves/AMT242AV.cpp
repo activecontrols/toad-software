@@ -1,13 +1,27 @@
 #include "AMT242AV.h"
+#include "CommsSerial.h"
+#include "ErrorCounters.h"
 
 // max reading for a 12 bit encoder
 #define MAX_READING ((1 << 12) - 1)
 
 AMT242AV::AMT242AV(RS485Device &device, uint8_t encoder_address) : device(device), encoder_address_(encoder_address) {}
 
-void AMT242AV::begin() {}
+void AMT242AV::begin() {
+  // Encoder connection check.
+  // Sends a read encoder command, listens for and verifies the response.
+  float initial_position = 0.0f;
+
+  if (!read_pos(&initial_position)) {
+    CommsSerial.printf("Throttle valve encoder (Address 0x%02X) failed connection test.\n",
+                       static_cast<unsigned>(encoder_address_));
+  }
+}
 
 bool AMT242AV::_read_pos(uint16_t *out) {
+  if (out == nullptr)
+    return false;
+
   // Send address to get encoder position
   if (device.bus.write(encoder_address_) != 1)
     return false;
@@ -58,6 +72,9 @@ bool AMT242AV::_read_pos(uint16_t *out) {
 // (0.0 -> 0 degrees, ..., 1.0 -> 360 degrees)
 // this encoder is 12 bit resolution which is approx. 0.1 degree resolution
 bool AMT242AV::read_pos(float *out, int max_tries) {
+  if (out == nullptr || max_tries <= 0)
+    return false;
+
   if (!device.beginTransaction())
     return false;
 
