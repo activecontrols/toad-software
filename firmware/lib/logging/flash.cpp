@@ -213,6 +213,16 @@ bool disable_block_protection() {
 }
 
 bool init_qspi_peripheral() {
+  // QSPI peripheral can run of one of 4 clocks and ours assumes
+  // it runs off HCLK. Add a guard to ensure that prescaler math
+  // assumptions are correct
+  RCC_PeriphCLKInitTypeDef clk_config = {0};
+  HAL_RCCEx_GetPeriphCLKConfig(&clk_config);
+  if (clk_config.QspiClockSelection != RCC_QSPICLKSOURCE_D1HCLK) {
+    CommsSerial.println("QSPI kernel clock is not D1HCLK");
+    return false;
+  }
+
   uint32_t f_hclk = HAL_RCC_GetHCLKFreq();
 
   hqspi.Instance = QUADSPI;
