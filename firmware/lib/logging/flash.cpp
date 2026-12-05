@@ -213,9 +213,6 @@ bool disable_block_protection() {
 }
 
 bool init_qspi_peripheral() {
-  // See page 1261 of STM32H7 dm00392525 user manual
-  __HAL_RCC_QSPI_CLK_ENABLE();
-
   uint32_t f_hclk = HAL_RCC_GetHCLKFreq();
 
   hqspi.Instance = QUADSPI;
