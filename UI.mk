@@ -35,8 +35,9 @@ $(OBJ): $(BUILD_DIR)/%.o: %.cpp | $(GEN_DIR)/flight_history.h
 	@if not exist "$(dir $@)" mkdir "$(dir $@)"
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-$(GEN_DIR)/pid_diagram.cpp: $(GEN_DIR)/gen_pid_diagram.py UI/src/toad_flight.pid
-	python $(word 1,$^) $(word 2,$^) $@
+# TODO Pablo - re enable this once .pid file ready
+# $(GEN_DIR)/pid_diagram.cpp: $(GEN_DIR)/gen_pid_diagram.py UI/src/toad_flight.pid
+# 	python $(word 1,$^) $(word 2,$^) $@
 
 FLIGHT_HISTORY_DEPS := \
 	firmware/lib/telemetry/toad_telemetry.h \

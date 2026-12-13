@@ -15,6 +15,7 @@ time_t last_clicked_valve_time;
 void fluids_panel() {
   ImGui::Begin(FLUIDS_PANEL);
 
+  // TODO Pablo - see below - probably just want to turn this off
   // Update valves from the telemetry stream (when enabled, clicking on valves won't work)
   for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
     // see SolenoidValves.cpp

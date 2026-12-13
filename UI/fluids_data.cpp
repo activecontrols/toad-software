@@ -1,3 +1,5 @@
+// TODO Pablo - this file isn't included in the build - migrate all changes to flight data
+
 #include "fluids_data.h"
 #include "pid_diagram.h"
 #include <stdint.h>
@@ -101,35 +103,52 @@ void send_valve_command() {
 
   // Build bitmask matching ec_valves.h:
   // Bits 0..3: SV-N2-01..04 (RCS)
-  if (valve_states[SV_N2_01_IDX]) cmd.commanded_valves |= (1 << 0);
-  if (valve_states[SV_N2_02_IDX]) cmd.commanded_valves |= (1 << 1);
-  if (valve_states[SV_N2_03_IDX]) cmd.commanded_valves |= (1 << 2);
-  if (valve_states[SV_N2_04_IDX]) cmd.commanded_valves |= (1 << 3);
+  if (valve_states[SV_N2_01_IDX])
+    cmd.commanded_valves |= (1 << 0);
+  if (valve_states[SV_N2_02_IDX])
+    cmd.commanded_valves |= (1 << 1);
+  if (valve_states[SV_N2_03_IDX])
+    cmd.commanded_valves |= (1 << 2);
+  if (valve_states[SV_N2_04_IDX])
+    cmd.commanded_valves |= (1 << 3);
 
   // Bits 4..6: SV-N2-05..07 (Purges)
-  if (valve_states[SV_N2_05_IDX]) cmd.commanded_valves |= (1 << 4);
-  if (valve_states[SV_N2_06_IDX]) cmd.commanded_valves |= (1 << 5);
-  if (valve_states[SV_N2_07_IDX]) cmd.commanded_valves |= (1 << 6);
+  if (valve_states[SV_N2_05_IDX])
+    cmd.commanded_valves |= (1 << 4);
+  if (valve_states[SV_N2_06_IDX])
+    cmd.commanded_valves |= (1 << 5);
+  if (valve_states[SV_N2_07_IDX])
+    cmd.commanded_valves |= (1 << 6);
 
   // Bits 7..8: SV-O2-01, SV-FU-01 (DART Igniter)
-  if (valve_states[SV_O2_01_IDX]) cmd.commanded_valves |= (1 << 7);
-  if (valve_states[SV_FU_01_IDX]) cmd.commanded_valves |= (1 << 8);
+  if (valve_states[SV_O2_01_IDX])
+    cmd.commanded_valves |= (1 << 7);
+  if (valve_states[SV_FU_01_IDX])
+    cmd.commanded_valves |= (1 << 8);
 
   // Bits 9..10: BV-N2-01, BV-N2-02
-  if (valve_states[BV_N2_01_IDX]) cmd.commanded_valves |= (1 << 9);
-  if (valve_states[BV_N2_02_IDX]) cmd.commanded_valves |= (1 << 10);
+  if (valve_states[BV_N2_01_IDX])
+    cmd.commanded_valves |= (1 << 9);
+  if (valve_states[BV_N2_02_IDX])
+    cmd.commanded_valves |= (1 << 10);
 
   // Bits 11..13: BV-O2-01, BV-O2-02, BV-O2-03
-  if (valve_states[BV_O2_01_IDX]) cmd.commanded_valves |= (1 << 11);
-  if (valve_states[BV_O2_02_IDX]) cmd.commanded_valves |= (1 << 12);
-  if (valve_states[BV_O2_03_IDX]) cmd.commanded_valves |= (1 << 13);
+  if (valve_states[BV_O2_01_IDX])
+    cmd.commanded_valves |= (1 << 11);
+  if (valve_states[BV_O2_02_IDX])
+    cmd.commanded_valves |= (1 << 12);
+  if (valve_states[BV_O2_03_IDX])
+    cmd.commanded_valves |= (1 << 13);
 
   // Bits 14..15: BV-FU-01, BV-FU-03
-  if (valve_states[BV_FU_01_IDX]) cmd.commanded_valves |= (1 << 14);
-  if (valve_states[BV_FU_03_IDX]) cmd.commanded_valves |= (1 << 15);
+  if (valve_states[BV_FU_01_IDX])
+    cmd.commanded_valves |= (1 << 14);
+  if (valve_states[BV_FU_03_IDX])
+    cmd.commanded_valves |= (1 << 15);
 
   // Bit 16: BV-N2-FILL
-  if (valve_states[BV_N2_FILL_IDX]) cmd.commanded_valves |= (1 << 16);
+  if (valve_states[BV_N2_FILL_IDX])
+    cmd.commanded_valves |= (1 << 16);
 
   // Throttle positions (binary 0.0 or 1.0)
   cmd.ox_throttle = valve_states[BV_O2_04_IDX] ? 1.0f : 0.0f;
@@ -184,7 +203,8 @@ void deinit_fluids_data() {
 }
 
 void fluids_data_periodic() {
-  if (sock == INVALID_SOCKET) return;
+  if (sock == INVALID_SOCKET)
+    return;
 
   struct sockaddr_in sender;
   uint8_t temp_buf[512];
