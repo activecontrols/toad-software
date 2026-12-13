@@ -1,4 +1,5 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
+#include "flight_data.h"
 #include "flight_history.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -154,7 +155,7 @@ void fluids_panel() {
         fill_level = 0.5;
       }
 
-      DrawTank(center, pitem.name, col, tank_fill);
+      DrawTank(center, pitem.name, col, fill_level);
     } else if (pitem.pid_type == PID_Type::Large_Nozzle) {
       DrawLargeNozzle(center);
     } else if (pitem.pid_type == PID_Type::Small_Nozzle) {

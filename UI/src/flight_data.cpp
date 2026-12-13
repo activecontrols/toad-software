@@ -1,9 +1,12 @@
 #include "flight_history.h"
+#include <pid_diagram.h>
 #include <stdio.h>
 #include <windows.h>
 
 // persist socket data
-SOCKET sock;
+SOCKET sock = INVALID_SOCKET;
+SOCKET cmd_sock = INVALID_SOCKET;
+struct sockaddr_in cmd_dest_addr;
 
 void init_flight_data() {
   // setup socket
@@ -64,4 +67,31 @@ void flight_data_periodic() {
   } else if (bytes >= 0) {
     printf("rcv size error - update the matlab code: %d %d\n", bytes, sizeof(combined_telem));
   }
+}
+
+struct valve_command_packet {
+  uint32_t commanded_valves;
+  float ox_throttle;
+  float fu_throttle;
+};
+
+void send_valve_command() {
+  if (cmd_sock == INVALID_SOCKET) {
+    return;
+  }
+  valve_command_packet cmd = {};
+
+  // TODO PABLO - check this over, particulary whether 1 = VALVE_OPEN or VALVE_CLOSE
+  for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
+    if (pid_diagram.valves[i].state == VALVE_CLOSE) {
+      cmd.commanded_valves |= (1 << i);
+    }
+  }
+
+  // TODO PABLO - rewite this to mean what you want it to mean
+  // Throttle positions (binary 0.0 or 1.0)
+  // cmd.ox_throttle = valve_states[BV_O2_04_IDX] ? 1.0f : 0.0f;
+  // cmd.fu_throttle = valve_states[BV_FU_04_IDX] ? 1.0f : 0.0f;
+
+  sendto(cmd_sock, (const char *)&cmd, sizeof(cmd), 0, (struct sockaddr *)&cmd_dest_addr, sizeof(cmd_dest_addr));
 }
