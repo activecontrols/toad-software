@@ -1,6 +1,9 @@
+#include "flight_data.h"
 #include "flight_history.h"
 #include <pid_diagram.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <windows.h>
 
 // persist socket data
@@ -24,6 +27,9 @@ void init_flight_data() {
   u_long mode = 1;
   ioctlsocket(sock, FIONBIO, &mode);
 
+  int rcvbuf = 4096;
+  setsockopt(sock, SOL_SOCKET, SO_RCVBUF, (const char *)&rcvbuf, sizeof(rcvbuf));
+
   // Bind to localhost:9000
   struct sockaddr_in addr;
   memset(&addr, 0, sizeof(addr));
@@ -37,43 +43,78 @@ void init_flight_data() {
     printf("Error binding socket...");
     return;
   }
+
+  cmd_sock = socket(AF_INET, SOCK_DGRAM, 0);
+  memset(&cmd_dest_addr, 0, sizeof(cmd_dest_addr));
+  cmd_dest_addr.sin_family = AF_INET;
+  cmd_dest_addr.sin_port = htons(9001);
+  cmd_dest_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 }
 
 void deinit_flight_data() {
-  closesocket(sock);
+  if (sock != INVALID_SOCKET) {
+    closesocket(sock);
+  }
+  if (cmd_sock != INVALID_SOCKET) {
+    closesocket(cmd_sock);
+  }
   WSACleanup();
 }
 
+#pragma pack(push, 1)
+struct sim_telemetry_packet {
+  ec_telemetry_t ec;
+  gse_telemetry_t gse;
+};
+#pragma pack(pop)
+
 void flight_data_periodic() {
   struct sockaddr_in sender;
-  int sender_len = sizeof(sender);
+  uint8_t temp_buf[1024];
+  uint8_t latest_buf[1024];
+  int last_bytes = 0;
 
-  flight_frame_t combined_telem;
+  while (true) {
+    int sender_len = sizeof(sender);
+    int bytes = recvfrom(sock, (char *)temp_buf, sizeof(temp_buf), 0, (struct sockaddr *)&sender, &sender_len);
+    if (bytes <= 0) {
+      break;
+    }
+    if (bytes <= (int)sizeof(latest_buf)) {
+      memcpy(latest_buf, temp_buf, bytes);
+      last_bytes = bytes;
+    }
+  }
 
-  int bytes =
-      recvfrom(sock, (char *)&combined_telem, sizeof(combined_telem), 0, (struct sockaddr *)&sender, &sender_len);
-
-  // MATLAB CODE
-  // pt_vec = [X_cur(1), X_cur(3), X_cur(4), X_cur(11), X_cur(12), X_cur(13)] / 6895;
-  // valve_vec = [ U(1), U(2), U(3), U(4), U(5), U(9), U(10), U(11), U(12) ] > 0;
-  // pkt = [ typecast(single(pt_vec), "uint8"), uint8(valve_vec), uint8([ 0, 0, 0 ]) ];
-  // write(u, pkt, "127.0.0.1", 9000);
-
-  if (bytes == sizeof(combined_telem)) {
-    // TODO - add support for partial packets
-    // TODO - add support for load/save from file
+  if (last_bytes == (int)sizeof(flight_frame_t)) {
+    flight_frame_t combined_telem;
+    memcpy(&combined_telem, latest_buf, sizeof(combined_telem));
     commit_frame(combined_telem);
     update_fh_pos();
-  } else if (bytes >= 0) {
-    printf("rcv size error - update the matlab code: %d %d\n", bytes, sizeof(combined_telem));
+  } else if (last_bytes == (int)sizeof(sim_telemetry_packet)) {
+    sim_telemetry_packet pkt;
+    memcpy(&pkt, latest_buf, sizeof(pkt));
+    commit_packet(pkt.ec);
+    commit_packet(pkt.gse);
+    update_fh_pos();
+  } else if (last_bytes == (int)sizeof(ec_telemetry_t)) {
+    ec_telemetry_t ec_pkt;
+    memcpy(&ec_pkt, latest_buf, sizeof(ec_pkt));
+    commit_packet(ec_pkt);
+    update_fh_pos();
+  } else if (last_bytes > 0) {
+    printf("rcv size error - update the matlab code: %d %zu\n", last_bytes, sizeof(sim_telemetry_packet));
   }
 }
 
+#pragma pack(push, 1)
 struct valve_command_packet {
   uint32_t commanded_valves;
   float ox_throttle;
   float fu_throttle;
+  float gse_reg_set_psi;
 };
+#pragma pack(pop)
 
 void send_valve_command() {
   if (cmd_sock == INVALID_SOCKET) {
@@ -81,17 +122,20 @@ void send_valve_command() {
   }
   valve_command_packet cmd = {};
 
-  // TODO PABLO - check this over, particulary whether 1 = VALVE_OPEN or VALVE_CLOSE
   for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
-    if (pid_diagram.valves[i].state == VALVE_CLOSE) {
-      cmd.commanded_valves |= (1 << i);
+    if (pid_diagram.valves[i].state == VALVE_OPEN) {
+      cmd.commanded_valves |= (1u << i);
+    }
+  }
+  for (int i = 0; i < NUM_GSE_VALVES; i++) {
+    if (gse_diagram.valves[i].state == VALVE_OPEN) {
+      cmd.commanded_valves |= (1u << (18 + i));
     }
   }
 
-  // TODO PABLO - rewite this to mean what you want it to mean
-  // Throttle positions (binary 0.0 or 1.0)
-  // cmd.ox_throttle = valve_states[BV_O2_04_IDX] ? 1.0f : 0.0f;
-  // cmd.fu_throttle = valve_states[BV_FU_04_IDX] ? 1.0f : 0.0f;
+  cmd.ox_throttle = pid_diagram.throttle_valves[0].commanded_open ? 1.0f : 0.0f;
+  cmd.fu_throttle = pid_diagram.throttle_valves[1].commanded_open ? 1.0f : 0.0f;
+  cmd.gse_reg_set_psi = gse_diagram.rg_n2_01_set_psi;
 
   sendto(cmd_sock, (const char *)&cmd, sizeof(cmd), 0, (struct sockaddr *)&cmd_dest_addr, sizeof(cmd_dest_addr));
 }

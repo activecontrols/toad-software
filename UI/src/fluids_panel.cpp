@@ -10,17 +10,12 @@
 
 #define VALVE_CLICK_TIME_THRESHOLD 5 // seconds
 std::optional<valve_id> last_clicked_valve = std::nullopt;
+int last_clicked_throttle = -1;
+int last_clicked_qd = -1;
 time_t last_clicked_valve_time;
 
 void fluids_panel() {
   ImGui::Begin(FLUIDS_PANEL);
-
-  // TODO Pablo - see below - probably just want to turn this off
-  // Update valves from the telemetry stream (when enabled, clicking on valves won't work)
-  for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
-    // see SolenoidValves.cpp
-    pid_diagram.valves[i].state = fh_now(FlightHistory.ec.valve_states) & (1 << i) ? VALVE_OPEN : VALVE_CLOSE;
-  }
 
   ImGui::PushFont(NULL, 24);
   ImGui::SeparatorText("TOAD Valve Control");
@@ -90,6 +85,8 @@ void fluids_panel() {
 
   if (time(NULL) - last_clicked_valve_time > VALVE_CLICK_TIME_THRESHOLD) {
     last_clicked_valve = std::nullopt;
+    last_clicked_throttle = -1;
+    last_clicked_qd = -1;
   }
 
   for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
@@ -106,6 +103,8 @@ void fluids_panel() {
           last_clicked_valve = std::nullopt;
         } else {
           last_clicked_valve = (valve_id)i;
+          last_clicked_throttle = -1;
+          last_clicked_qd = -1;
           last_clicked_valve_time = time(NULL);
         }
       }
@@ -123,12 +122,57 @@ void fluids_panel() {
   }
 
   for (int i = 0; i < 2; i++) {
-    PID_ThrottleValve valve = pid_diagram.throttle_valves[i];
+    PID_ThrottleValve &valve = pid_diagram.throttle_valves[i];
     ImVec2 center = valve.location + diagram_offset;
     bool hovered = MouseInValveHitbox(center, valve.orientation);
+    if (hovered) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
+        if (last_clicked_throttle == i) {
+          valve.commanded_open = !valve.commanded_open;
+          send_valve_command();
+          last_clicked_throttle = -1;
+        } else {
+          last_clicked_throttle = i;
+          last_clicked_valve = std::nullopt;
+          last_clicked_qd = -1;
+          last_clicked_valve_time = time(NULL);
+        }
+      }
+    }
+    if (last_clicked_throttle == i) {
+      hovered = true;
+    }
     float valve_angle = fh_now(*valve.angle);
-    DrawThrottleValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset, valve_angle > 5,
-                      hovered, valve_angle);
+    DrawThrottleValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset,
+                      valve.commanded_open || valve_angle > 5, hovered, valve_angle);
+  }
+
+  for (int i = 0; i < NUMBER_OF_VEHICLE_QDS; i++) {
+    PID_QDLink &qd = pid_diagram.qd_links[i];
+    PID_Valve &gse_qd = gse_diagram.valves[qd.gse_id];
+    ImVec2 center = qd.location + diagram_offset;
+    bool hovered = MouseInValveHitbox(center, qd.orientation);
+    if (hovered) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
+        if (last_clicked_qd == i) {
+          gse_qd.state = gse_qd.state == VALVE_CLOSE ? VALVE_OPEN : VALVE_CLOSE;
+          send_valve_command();
+          last_clicked_qd = -1;
+        } else {
+          last_clicked_qd = i;
+          last_clicked_valve = std::nullopt;
+          last_clicked_throttle = -1;
+          last_clicked_valve_time = time(NULL);
+        }
+      }
+    }
+    if (last_clicked_qd == i) {
+      hovered = true;
+    }
+    DrawQDValve(center, qd.orientation, qd.name, qd.label_location + diagram_offset, gse_qd.state == VALVE_OPEN,
+                hovered);
   }
 
   for (int i = 0; i < NUMBER_OF_PID_ITEMS; i++) {
@@ -197,16 +241,23 @@ void fluids_panel() {
   dl->PopClipRect();
   ImGui::PopFont();
 
-  if (last_clicked_valve != std::nullopt) {
-    char *new_state;
-    if (pid_diagram.valves[last_clicked_valve.value()].state == VALVE_OPEN) {
-      new_state = "CLOSE";
+  if (last_clicked_valve != std::nullopt || last_clicked_throttle >= 0 || last_clicked_qd >= 0) {
+    const char *new_state;
+    const char *target_name;
+    if (last_clicked_valve != std::nullopt) {
+      new_state = pid_diagram.valves[last_clicked_valve.value()].state == VALVE_OPEN ? "CLOSE" : "OPEN";
+      target_name = pid_diagram.valves[last_clicked_valve.value()].name;
+    } else if (last_clicked_throttle >= 0) {
+      new_state = pid_diagram.throttle_valves[last_clicked_throttle].commanded_open ? "CLOSE" : "OPEN";
+      target_name = pid_diagram.throttle_valves[last_clicked_throttle].name;
     } else {
-      new_state = "OPEN";
+      gse_valve_id gid = pid_diagram.qd_links[last_clicked_qd].gse_id;
+      new_state = gse_diagram.valves[gid].state == VALVE_OPEN ? "DISCONNECT" : "CONNECT";
+      target_name = pid_diagram.qd_links[last_clicked_qd].name;
     }
     ImGui::Dummy(ImVec2(100, 0));
     ImGui::SameLine();
-    ImGui::Text("Click again to %s %s", new_state, pid_diagram.valves[last_clicked_valve.value()].name);
+    ImGui::Text("Click again to %s %s", new_state, target_name);
   }
 
   ImGui::End();
