@@ -217,7 +217,7 @@ void {init_fn}() {{
                 if orient == 'V':
                     item_location_db[name + " top"] = (x, y - settings['CHECK_VALVE_SIZE'], 'vert')
                     item_location_db[name + " bottom"] = (x, y + settings['CHECK_VALVE_SIZE'], 'vert')
-                elif orient == 'H':
+                elif orient in ('H', 'L'):
                     item_location_db[name + " left"] = (x - settings['CHECK_VALVE_SIZE'], y, 'hor')
                     item_location_db[name + " right"] = (x + settings['CHECK_VALVE_SIZE'], y, 'hor')
             if item_type == 'ManualValve':

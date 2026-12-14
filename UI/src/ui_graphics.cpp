@@ -204,7 +204,7 @@ void DrawCheckValve(ImVec2 center, char orientation) {
 
   ImVec2 tl, bl, tr, br;
 
-  if (orientation == 'H') {
+  if (orientation == 'H' || orientation == 'L') {
     // true coordinates
     tl = center + ImVec2(-CHECK_VALVE_SIZE, -CHECK_VALVE_SIZE * 0.5);
     bl = center + ImVec2(-CHECK_VALVE_SIZE, CHECK_VALVE_SIZE * 0.5);
@@ -236,7 +236,15 @@ void DrawCheckValve(ImVec2 center, char orientation) {
     dl->AddTriangleFilled(br + ImVec2(-arrow_offset_hor, arrow_offset_vert - 4),
                           br + ImVec2(-arrow_offset_hor, arrow_offset_vert + 4),
                           br + ImVec2(-arrow_offset_hor + 5, arrow_offset_vert), line_color);
-
+  } else if (orientation == 'L') {
+    dl->AddLine(bl + ImVec2(arrow_offset_hor, arrow_offset_vert), br + ImVec2(-arrow_offset_hor, arrow_offset_vert),
+                line_color, edge_thk);
+    dl->AddTriangle(bl + ImVec2(arrow_offset_hor, arrow_offset_vert - 4),
+                    bl + ImVec2(arrow_offset_hor, arrow_offset_vert + 4),
+                    bl + ImVec2(arrow_offset_hor - 5, arrow_offset_vert), line_color);
+    dl->AddTriangleFilled(bl + ImVec2(arrow_offset_hor, arrow_offset_vert - 4),
+                          bl + ImVec2(arrow_offset_hor, arrow_offset_vert + 4),
+                          bl + ImVec2(arrow_offset_hor - 5, arrow_offset_vert), line_color);
   } else {
     dl->AddLine(tl + ImVec2(-arrow_offset_vert, -arrow_offset_hor), tr + ImVec2(-arrow_offset_vert, arrow_offset_hor),
                 line_color, edge_thk);

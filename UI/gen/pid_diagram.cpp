@@ -44,9 +44,10 @@ void init_diagram() {
   pid_diagram.pid_items[14] = {PID_Type::CheckValve, "CK-FU-02", ImVec2(525.0, 650.0), 'V'};
   pid_diagram.pid_items[15] = {PID_Type::CheckValve, "CK-FU-03", ImVec2(338.0, 325.0), 'V'};
   pid_diagram.pid_items[16] = {PID_Type::ManualValve, "BV-FU-02", ImVec2(850.0, 200.0), 'H'};
-  pid_diagram.pid_items[17] = {PID_Type::QD, "QD-N2-01", ImVec2(460.0, 125.0), 'H'};
-  pid_diagram.pid_items[18] = {PID_Type::QD, "QD-O2-01", ImVec2(-320.0, 260.0), 'V'};
-  static_assert(19 == NUMBER_OF_PID_ITEMS);
+  pid_diagram.pid_items[17] = {PID_Type::CheckValve, "CK-N2-01", ImVec2(415.0, 125.0), 'L'};
+  pid_diagram.pid_items[18] = {PID_Type::QD, "QD-N2-01", ImVec2(475.0, 125.0), 'H'};
+  pid_diagram.pid_items[19] = {PID_Type::QD, "QD-O2-01", ImVec2(-320.0, 260.0), 'V'};
+  static_assert(20 == NUMBER_OF_PID_ITEMS);
 
   pid_diagram.instruments[0] = {Instrument_Type::PT, "PT-FU-01", &FlightHistory.ec.pts.PT_FU_01_tank, ImVec2(890.0, 75.0), ImVec2(812.5, 75.0), 't'};
   pid_diagram.instruments[1] = {Instrument_Type::PT, "PT-N2-01", &FlightHistory.ec.pts.PT_N2_01_tank, ImVec2(440.0, 75.0), ImVec2(362.5, 75.0), 't'};
@@ -107,6 +108,7 @@ void init_diagram() {
   pid_diagram.pipes[42] = {ImVec2(830.0, 200.0), ImVec2(750.0, 200.0), PID_COLOR_FU, {}, {}};
   pid_diagram.pipes[43] = {ImVec2(820.0, -50.0), ImVec2(750.0, -30.0), PID_COLOR_FU, {}, {}, ImVec2(750.0, -50.0)};
   pid_diagram.pipes[44] = {ImVec2(-280.0, 200.0), ImVec2(-320.0, 242.0), PID_COLOR_O2, {BV_O2_02_drain}, {}, ImVec2(-320.0, 200.0)};
-  pid_diagram.pipes[45] = {ImVec2(362.5, 125.0), ImVec2(442.0, 125.0), PID_COLOR_N2, {}, {}};
-  static_assert(46 == NUMBER_OF_PIPES);
+  pid_diagram.pipes[45] = {ImVec2(362.5, 125.0), ImVec2(400.0, 125.0), PID_COLOR_N2, {}, {}};
+  pid_diagram.pipes[46] = {ImVec2(430.0, 125.0), ImVec2(457.0, 125.0), PID_COLOR_N2, {}, {}};
+  static_assert(47 == NUMBER_OF_PIPES);
 }

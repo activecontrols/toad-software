@@ -6,9 +6,9 @@
 #include <optional>
 
 // Vehicle P&ID counts (validated by static_assert in UI/gen/pid_diagram.cpp)
-#define NUMBER_OF_PID_ITEMS 19
+#define NUMBER_OF_PID_ITEMS 20
 #define NUMBER_OF_INSTRUMENTS 12
-#define NUMBER_OF_PIPES 46
+#define NUMBER_OF_PIPES 47
 
 // LILYPAD GSE P&ID counts (validated by static_assert in UI/gen/gse_diagram.cpp)
 #define NUMBER_OF_GSE_PID_ITEMS 9

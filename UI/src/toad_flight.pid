@@ -38,8 +38,9 @@ CheckValve, CK-FU-01, 750, -90, V
 CheckValve, CK-FU-02, 525, 650, V
 CheckValve, CK-FU-03, 338, 325, V
 ManualValve, BV-FU-02, 850, 200, H
+CheckValve, CK-N2-01, 415, 125, L
 // Quick Disconnects (green = connected, red = disconnected; actuated by GSE SV-N2-01)
-QD, QD-N2-01, 460, 125, H
+QD, QD-N2-01, 475, 125, H
 QD, QD-O2-01, -320, 260, V
 
 Instruments:
@@ -120,7 +121,8 @@ BV-O2-01 right, TK-O2-01 top, O2
 BV-FU-02 left, 750 200, FU
 BV-FU-01 left, TK-FU-01 top, FU
 BV-O2-02 left, QD-O2-01 top, O2 | BV-O2-02
-362.5 125, QD-N2-01 left, N2
+362.5 125, CK-N2-01 left, N2
+CK-N2-01 right, QD-N2-01 left, N2
 
 Settings:
 VALVE_SIZE 30
