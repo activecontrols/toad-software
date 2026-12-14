@@ -27,7 +27,8 @@ void gse_panel() {
   ImVec2 canvasSize = {1400, 900};
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
-  // Invisible button to capture input for the canvas
+  // Invisible button to capture input for the canvas (allow overlapping widgets like RG-N2-01 input)
+  ImGui::SetNextItemAllowOverlap();
   ImGui::InvisibleButton("gse_canvas", canvasSize);
   ImGui::PushFont(NULL, 12);
 
@@ -163,9 +164,8 @@ void gse_panel() {
 
   // 5. Tunable RG-N2-01 Set Pressure Widget positioned right above RG-N2-01
   ImGui::SetCursorScreenPos(rg_n2_01_pos + ImVec2(-65.0f, -68.0f));
-  ImGui::PushItemWidth(115.0f);
-  if (ImGui::InputFloat("##RG_N2_01_Set", &gse_diagram.rg_n2_01_set_psi, 100.0f, 500.0f, "%.0f psi",
-                        ImGuiInputTextFlags_EnterReturnsTrue)) {
+  ImGui::PushItemWidth(130.0f);
+  if (ImGui::InputFloat("##RG_N2_01_Set", &gse_diagram.rg_n2_01_set_psi, 100.0f, 500.0f, "%.0f psi")) {
     if (gse_diagram.rg_n2_01_set_psi < 50.0f) {
       gse_diagram.rg_n2_01_set_psi = 50.0f;
     }
@@ -175,7 +175,7 @@ void gse_panel() {
     send_valve_command();
   }
   if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("RG-N2-01 Set Pressure [psia] (press Enter to apply)");
+    ImGui::SetTooltip("RG-N2-01 Set Pressure [psia] (click +/- or type value)");
   }
   ImGui::PopItemWidth();
 

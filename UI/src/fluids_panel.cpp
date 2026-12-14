@@ -21,10 +21,10 @@ void fluids_panel() {
   ImGui::PopFont();
 
   ImVec2 canvasOrigin = ImGui::GetCursorScreenPos();
-  ImVec2 diagram_offset = canvasOrigin + ImVec2(560, 300);
+  ImVec2 diagram_offset = canvasOrigin + ImVec2(400, 300);
   ImDrawList *dl = ImGui::GetWindowDrawList();
 
-  ImVec2 canvasSize = {1850, 1100};
+  ImVec2 canvasSize = {1700, 1100};
 
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
@@ -184,8 +184,7 @@ void fluids_panel() {
       DrawManualValve(center, pitem.name);
     } else if (pitem.pid_type == PID_Type::QD) {
       bool qd_connected = (gse_diagram.valves[GSE_SV_N2_01].state == VALVE_CLOSE);
-      ImVec2 label_off = (pitem.orientation == 'V') ? ImVec2(-60, 0) : ImVec2(0, 30);
-      DrawQDValve(center, pitem.orientation, pitem.name, center + label_off, qd_connected, false);
+      DrawQDValve(center, pitem.orientation, pitem.name, center + ImVec2(0, 32), qd_connected, false);
     }
   }
 
