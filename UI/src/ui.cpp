@@ -18,6 +18,7 @@ void build_dock_layout(ImGuiID dockspace_id) {
 
   ImGui::DockBuilderDockWindow(FSW_AVI_PANEL, dockspace_id);
   ImGui::DockBuilderDockWindow(FLUIDS_PANEL, dockspace_id);
+  ImGui::DockBuilderDockWindow(GSE_PANEL, dockspace_id);
   ImGui::DockBuilderDockWindow(GNC_PANEL, dockspace_id);
 
   ImGui::DockBuilderFinish(dockspace_id);
@@ -46,6 +47,7 @@ void render_loop() {
 
   fsw_avi_panel();
   fluids_panel();
+  gse_panel();
   gnc_panel();
 
   ImGui::End();

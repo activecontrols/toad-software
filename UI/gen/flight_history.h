@@ -1,6 +1,7 @@
 #pragma once
 
 #include "toad_telemetry.h"
+#include "gse_telemetry.h"
 
 // this is a ring buffer to create history graphs
 // if packets arrive from earlier to later as ABCDE we store
@@ -106,11 +107,27 @@ struct flight_history_t {
     float fu_fill_level[FLIGHT_HISTORY_LENGTH * 2];
     float n2_fill_level[FLIGHT_HISTORY_LENGTH * 2];
   } ec;
+  struct {
+    struct {
+      float GSE_PT_N2_01[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_O2_01[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_N2_KBottles[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_N2_Service[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_O2_Dewar[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_N2_FillLine[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_O2_FillLine[FLIGHT_HISTORY_LENGTH * 2];
+    } pts;
+    uint32_t valve_states[FLIGHT_HISTORY_LENGTH * 2];
+    float n2_kbottle_fill[FLIGHT_HISTORY_LENGTH * 2];
+    float lox_dewar_fill[FLIGHT_HISTORY_LENGTH * 2];
+    float rg_n2_01_set_psi[FLIGHT_HISTORY_LENGTH * 2];
+  } gse;
 };
 
 struct flight_frame_t {
   gnc_telemetry_t gnc;
   ec_telemetry_t ec;
+  gse_telemetry_t gse;
 };
 
 extern flight_history_t FlightHistory;
@@ -125,5 +142,6 @@ extern int write_pos;
 void init_fh();
 void commit_packet(gnc_telemetry_t packet);
 void commit_packet(ec_telemetry_t packet);
+void commit_packet(gse_telemetry_t packet);
 void commit_frame(flight_frame_t frame);
 void update_fh_pos();

@@ -1,0 +1,185 @@
+#define IMGUI_DEFINE_MATH_OPERATORS
+#include "flight_data.h"
+#include "flight_history.h"
+#include "imgui.h"
+#include "imgui_internal.h"
+#include "time.h"
+#include "ui.h"
+#include "ui_components.h"
+#include "ui_graphics.h"
+#include <string.h>
+
+#define GSE_VALVE_CLICK_TIME_THRESHOLD 5 // seconds
+static std::optional<gse_valve_id> last_clicked_gse_valve = std::nullopt;
+static time_t last_clicked_gse_time = 0;
+
+void gse_panel() {
+  ImGui::Begin(GSE_PANEL);
+
+  ImGui::PushFont(NULL, 24);
+  ImGui::SeparatorText("LILYPAD GSE Control");
+  ImGui::PopFont();
+
+  ImVec2 canvasOrigin = ImGui::GetCursorScreenPos();
+  ImVec2 diagram_offset = canvasOrigin + ImVec2(360, 280);
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+
+  ImVec2 canvasSize = {1400, 900};
+  dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
+
+  // Invisible button to capture input for the canvas
+  ImGui::InvisibleButton("gse_canvas", canvasSize);
+  ImGui::PushFont(NULL, 12);
+
+  // 1. Draw pipes first
+  for (int i = 0; i < NUMBER_OF_GSE_PIPES; i++) {
+    GSE_Pipe ppipe = gse_diagram.pipes[i];
+    ImColor color = ppipe.color;
+
+    bool can_fill = true;
+    bool can_purge = false;
+    bool should_purge = true;
+
+    for (int j = 0; j < 3; j++) {
+      if (ppipe.fill_valves[j] != std::nullopt &&
+          gse_diagram.valves[ppipe.fill_valves[j].value()].state == VALVE_CLOSE) {
+        can_fill = false;
+      }
+      if (ppipe.purge_valves[j] != std::nullopt &&
+          gse_diagram.valves[ppipe.purge_valves[j].value()].state == VALVE_OPEN) {
+        can_purge = true;
+      }
+      if (ppipe.purge_valves[j] != std::nullopt &&
+          gse_diagram.valves[ppipe.purge_valves[j].value()].state == VALVE_CLOSE) {
+        should_purge = false;
+      }
+    }
+
+    if (!can_fill) {
+      if (can_purge && should_purge) {
+        color = PID_COLOR_N2_SVC; // Orange N2 Service purge
+      } else {
+        color = AdjustBrightness(color, 0.5);
+      }
+    }
+
+    if (ppipe.start.x != ppipe.end.x && ppipe.start.y != ppipe.end.y) {
+      dl->AddLine(ppipe.start + diagram_offset, ppipe.control_point + diagram_offset, color, 4);
+      dl->AddLine(ppipe.control_point + diagram_offset, ppipe.end + diagram_offset, color, 4);
+    } else {
+      dl->AddLine(ppipe.start + diagram_offset, ppipe.end + diagram_offset, color, 4);
+    }
+  }
+
+  if (time(NULL) - last_clicked_gse_time > GSE_VALVE_CLICK_TIME_THRESHOLD) {
+    last_clicked_gse_valve = std::nullopt;
+  }
+
+  // 2. Interactive GSE valves + QDs (2-click confirm; QDs synced with Vehicle panel)
+  for (int i = 0; i < NUM_GSE_VALVES; i++) {
+    PID_Valve &valve = gse_diagram.valves[i];
+    ImVec2 center = valve.location + diagram_offset;
+
+    bool hovered = MouseInValveHitbox(center, valve.orientation);
+    if (hovered) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
+        if (last_clicked_gse_valve == (gse_valve_id)i) {
+          valve.state = valve.state == VALVE_CLOSE ? VALVE_OPEN : VALVE_CLOSE;
+          send_valve_command();
+          last_clicked_gse_valve = std::nullopt;
+        } else {
+          last_clicked_gse_valve = (gse_valve_id)i;
+          last_clicked_gse_time = time(NULL);
+        }
+      }
+    }
+
+    if (last_clicked_gse_valve == (gse_valve_id)i) {
+      hovered = true;
+    }
+
+    bool is_open = (valve.state == VALVE_OPEN);
+    if (valve.valve_type == Valve_Type::Ball) {
+      DrawBallValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset, is_open, hovered);
+    } else if (valve.valve_type == Valve_Type::Manual) {
+      DrawInteractiveManualValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset, is_open,
+                                 hovered);
+    } else if (valve.valve_type == Valve_Type::Needle) {
+      DrawNeedleValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset, is_open, hovered);
+    } else if (valve.valve_type == Valve_Type::QD) {
+      DrawQDValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset, is_open, hovered);
+    } else {
+      DrawValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset, is_open, hovered);
+    }
+  }
+
+  // 3. Static P&ID items (Tanks, Regs, Check Valve, Service Manifold)
+  ImVec2 rg_n2_01_pos = ImVec2(80.0f, -75.0f) + diagram_offset;
+  for (int i = 0; i < NUMBER_OF_GSE_PID_ITEMS; i++) {
+    PID_Item pitem = gse_diagram.pid_items[i];
+    ImVec2 center = pitem.location + diagram_offset;
+
+    if (pitem.pid_type == PID_Type::Tank) {
+      ImColor col = (pitem.orientation == 'O') ? PID_COLOR_O2 : PID_COLOR_N2;
+      float fill_level = (pitem.orientation == 'O') ? fh_now(FlightHistory.gse.lox_dewar_fill)
+                                                    : fh_now(FlightHistory.gse.n2_kbottle_fill);
+      if (fill_level == 0.0f) {
+        fill_level = 0.85f;
+      }
+      DrawTank(center, pitem.name, col, fill_level);
+    } else if (pitem.pid_type == PID_Type::Reg) {
+      DrawReg(center, pitem.name);
+      if (strcmp(pitem.name, "RG-N2-01") == 0) {
+        rg_n2_01_pos = center;
+      }
+    } else if (pitem.pid_type == PID_Type::CheckValve) {
+      DrawCheckValve(center, pitem.orientation);
+    } else if (pitem.pid_type == PID_Type::Manifold) {
+      DrawManifold(center, pitem.name);
+    }
+  }
+
+  // 4. Live Pressure Instruments
+  for (int i = 0; i < NUMBER_OF_GSE_INSTRUMENTS; i++) {
+    PID_Instrument psensor = gse_diagram.instruments[i];
+    DrawReadout(psensor.location + diagram_offset, psensor.attach_location + diagram_offset, psensor.name, "psia",
+                fh_now(*psensor.reading), psensor.attach_direction, PID_COLOR_READOUT_BOX_TEXT, PID_COLOR_OUTLINE);
+  }
+
+  dl->PopClipRect();
+  ImGui::PopFont();
+
+  // 5. Tunable RG-N2-01 Set Pressure Widget positioned right above RG-N2-01
+  ImGui::SetCursorScreenPos(rg_n2_01_pos + ImVec2(-65.0f, -68.0f));
+  ImGui::PushItemWidth(115.0f);
+  if (ImGui::InputFloat("##RG_N2_01_Set", &gse_diagram.rg_n2_01_set_psi, 100.0f, 500.0f, "%.0f psi",
+                        ImGuiInputTextFlags_EnterReturnsTrue)) {
+    if (gse_diagram.rg_n2_01_set_psi < 50.0f) {
+      gse_diagram.rg_n2_01_set_psi = 50.0f;
+    }
+    if (gse_diagram.rg_n2_01_set_psi > 6000.0f) {
+      gse_diagram.rg_n2_01_set_psi = 6000.0f;
+    }
+    send_valve_command();
+  }
+  if (ImGui::IsItemHovered()) {
+    ImGui::SetTooltip("RG-N2-01 Set Pressure [psia] (press Enter to apply)");
+  }
+  ImGui::PopItemWidth();
+
+  // 6. Pending 2-click confirmation banner
+  if (last_clicked_gse_valve != std::nullopt) {
+    gse_valve_id gid = last_clicked_gse_valve.value();
+    const char *action_str;
+    if (gid == QD_N2_01 || gid == QD_O2_01) {
+      action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "DISCONNECT" : "CONNECT";
+    } else {
+      action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "CLOSE" : "OPEN";
+    }
+    ImGui::SetCursorScreenPos(canvasOrigin + ImVec2(100, canvasSize.y - 40));
+    ImGui::Text("Click again to %s %s", action_str, gse_diagram.valves[gid].name);
+  }
+
+  ImGui::End();
+}

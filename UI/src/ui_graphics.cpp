@@ -54,6 +54,103 @@ void DrawBallValve(ImVec2 center, char orientation, const char *label, ImVec2 la
   dl->AddCircle(center, VALVE_SIZE * 0.4, edge_color, 0, edge_thk);
 }
 
+void DrawInteractiveManualValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open,
+                                bool hovered) {
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  DrawBallValve(center, orientation, label, label_center, open, hovered);
+
+  // T-handle indicating manual actuation
+  const float handle_len = 22.0f;
+  if (orientation == 'H') {
+    dl->AddLine(center, center - ImVec2(0, handle_len), PID_COLOR_OUTLINE, 2);
+    dl->AddLine(center - ImVec2(8, handle_len), center - ImVec2(-8, handle_len), PID_COLOR_OUTLINE, 2);
+  } else {
+    dl->AddLine(center, center - ImVec2(handle_len, 0), PID_COLOR_OUTLINE, 2);
+    dl->AddLine(center - ImVec2(handle_len, 8), center - ImVec2(handle_len, -8), PID_COLOR_OUTLINE, 2);
+  }
+}
+
+void DrawNeedleValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open, bool hovered) {
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  DrawValve(center, orientation, label, label_center, open, hovered);
+
+  // Diagonal needle arrow across valve body
+  ImVec2 p0 = center + ImVec2(-VALVE_SIZE * 0.6f, VALVE_SIZE * 0.6f);
+  ImVec2 p1 = center + ImVec2(VALVE_SIZE * 0.6f, -VALVE_SIZE * 0.6f);
+  dl->AddLine(p0, p1, PID_COLOR_OUTLINE, 2);
+  dl->AddTriangleFilled(p1, p1 + ImVec2(-8, 2), p1 + ImVec2(-2, 8), PID_COLOR_OUTLINE);
+}
+
+void DrawQDValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool connected,
+                 bool hovered) {
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  ImColor fill_color = connected ? PID_COLOR_VALVE_OPEN : PID_COLOR_VALVE_CLOSED;
+  ImColor edge_color =
+      hovered ? PID_COLOR_VALVE_HIGHLIGHT_EDGE : (connected ? PID_COLOR_VALVE_OPEN_EDGE : PID_COLOR_VALVE_CLOSED_EDGE);
+  int edge_thk = hovered ? 4 : 2;
+  const float qd_w = 28.0f;
+  const float qd_h = 16.0f;
+  const float qd_gap = 4.0f;
+
+  if (orientation == 'V') {
+    ImVec2 top_apex = center + ImVec2(0.0f, -qd_gap * 0.5f - qd_h);
+    ImVec2 top_bl = center + ImVec2(-qd_w * 0.5f, -qd_gap * 0.5f);
+    ImVec2 top_br = center + ImVec2(qd_w * 0.5f, -qd_gap * 0.5f);
+
+    ImVec2 bot_tl = center + ImVec2(-qd_w * 0.5f, qd_gap * 0.5f);
+    ImVec2 bot_tr = center + ImVec2(qd_w * 0.5f, qd_gap * 0.5f);
+    ImVec2 bot_apex = center + ImVec2(0.0f, qd_gap * 0.5f + qd_h);
+
+    dl->AddTriangleFilled(top_apex, top_bl, top_br, fill_color);
+    dl->AddTriangle(top_apex, top_bl, top_br, edge_color, edge_thk);
+    dl->AddTriangleFilled(bot_apex, bot_tl, bot_tr, fill_color);
+    dl->AddTriangle(bot_apex, bot_tl, bot_tr, edge_color, edge_thk);
+  } else if (orientation == 'L') {
+    ImVec2 l_apex = center + ImVec2(-qd_h, 0.0f);
+    ImVec2 l_tr = center + ImVec2(0.0f, -qd_w * 0.5f);
+    ImVec2 l_br = center + ImVec2(0.0f, qd_w * 0.5f);
+    dl->AddTriangleFilled(l_apex, l_tr, l_br, fill_color);
+    dl->AddTriangle(l_apex, l_tr, l_br, edge_color, edge_thk);
+  } else if (orientation == 'R') {
+    ImVec2 r_tl = center + ImVec2(0.0f, -qd_w * 0.5f);
+    ImVec2 r_bl = center + ImVec2(0.0f, qd_w * 0.5f);
+    ImVec2 r_apex = center + ImVec2(qd_h, 0.0f);
+    dl->AddTriangleFilled(r_apex, r_tl, r_bl, fill_color);
+    dl->AddTriangle(r_apex, r_tl, r_bl, edge_color, edge_thk);
+  } else { // 'H' full horizontal QD
+    ImVec2 l_apex = center + ImVec2(-qd_gap * 0.5f - qd_h, 0.0f);
+    ImVec2 l_tr = center + ImVec2(-qd_gap * 0.5f, -qd_w * 0.5f);
+    ImVec2 l_br = center + ImVec2(-qd_gap * 0.5f, qd_w * 0.5f);
+
+    ImVec2 r_tl = center + ImVec2(qd_gap * 0.5f, -qd_w * 0.5f);
+    ImVec2 r_bl = center + ImVec2(qd_gap * 0.5f, qd_w * 0.5f);
+    ImVec2 r_apex = center + ImVec2(qd_gap * 0.5f + qd_h, 0.0f);
+
+    dl->AddTriangleFilled(l_apex, l_tr, l_br, fill_color);
+    dl->AddTriangle(l_apex, l_tr, l_br, edge_color, edge_thk);
+    dl->AddTriangleFilled(r_apex, r_tl, r_bl, fill_color);
+    dl->AddTriangle(r_apex, r_tl, r_bl, edge_color, edge_thk);
+  }
+
+  if (label && label[0] != '\0') {
+    ImVec2 textSize = ImGui::CalcTextSize(label);
+    dl->AddText(label_center - textSize / 2, PID_COLOR_OUTLINE, label);
+  }
+}
+
+void DrawManifold(ImVec2 center, const char *label) {
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  ImColor bk_color = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
+  ImVec2 tl = center + ImVec2(-MANIFOLD_WIDTH * 0.5f, -MANIFOLD_HEIGHT * 0.5f);
+  ImVec2 br = center + ImVec2(MANIFOLD_WIDTH * 0.5f, MANIFOLD_HEIGHT * 0.5f);
+
+  dl->AddRectFilled(tl, br, bk_color, 4.0f);
+  dl->AddRect(tl, br, PID_COLOR_OUTLINE, 4.0f, 0, 2.0f);
+
+  ImVec2 textSize = ImGui::CalcTextSize(label);
+  dl->AddText(center - textSize / 2, PID_COLOR_OUTLINE, label);
+}
+
 void DrawThrottleValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open, bool hovered,
                        float angle) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -487,7 +584,7 @@ void DrawReadout(ImVec2 center, ImVec2 attach_point, const char *name, const cha
 bool MouseInValveHitbox(ImVec2 center, char orientation) {
   ImVec2 tl, br; // define key points of the triangles
 
-  if (orientation == 'H') {
+  if (orientation == 'H' || orientation == 'L' || orientation == 'R') {
     // true coordinates
     tl = center + ImVec2(-VALVE_SIZE, -VALVE_SIZE * 0.5);
     br = center + ImVec2(VALVE_SIZE, VALVE_SIZE * 0.5);

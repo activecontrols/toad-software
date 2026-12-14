@@ -38,6 +38,7 @@ LRESULT WINAPI WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 // Main code
 int main(int argc, char **argv) {
   init_diagram();
+  init_gse_diagram();
   init_fh();
   init_flight_data();
 

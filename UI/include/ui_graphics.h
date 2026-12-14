@@ -1,3 +1,4 @@
+#pragma once
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "imgui.h"
 #include "pid_diagram.h"
@@ -7,10 +8,15 @@ void DrawValve(ImVec2 center, char orientation, const char *label, ImVec2 label_
 void DrawBallValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open, bool hovered);
 void DrawThrottleValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open, bool hovered,
                        float angle);
+void DrawInteractiveManualValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open,
+                                bool hovered);
+void DrawNeedleValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open, bool hovered);
+void DrawQDValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool connected, bool hovered);
 void DrawReg(ImVec2 center, const char *label);
 void DrawCheckValve(ImVec2 center, char orientation);
 void DrawManualValve(ImVec2 center, const char *label);
 void DrawQD(ImVec2 center, char orientation, const char *label);
+void DrawManifold(ImVec2 center, const char *label);
 void DrawTank(ImVec2 center, const char *label, ImColor col, float fillLevel);
 void DrawLargeNozzle(ImVec2 center);
 void DrawSmallNozzle(ImVec2 center, char orientation);

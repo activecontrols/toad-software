@@ -69,6 +69,7 @@ flight_data_h_start = """
 #pragma once
 
 #include "toad_telemetry.h"
+#include "gse_telemetry.h"
 
 // this is a ring buffer to create history graphs
 // if packets arrive from earlier to later as ABCDE we store
@@ -123,7 +124,7 @@ void update_fh_pos() {
 def main():
     parse_fnames = sys.argv[1:]
 
-    telemetry_structs = {'gnc': 'gnc_telemetry_t', 'ec': 'ec_telemetry_t'}
+    telemetry_structs = {'gnc': 'gnc_telemetry_t', 'ec': 'ec_telemetry_t', 'gse': 'gse_telemetry_t'}
     output_struct = 'flight_history_t'
     frame_struct = 'flight_frame_t'
     output_h_fname = 'UI/gen/flight_history.h'
