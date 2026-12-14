@@ -11,7 +11,6 @@
 #define VALVE_CLICK_TIME_THRESHOLD 5 // seconds
 std::optional<valve_id> last_clicked_valve = std::nullopt;
 int last_clicked_throttle = -1;
-int last_clicked_qd = -1;
 time_t last_clicked_valve_time;
 
 void fluids_panel() {
@@ -22,10 +21,10 @@ void fluids_panel() {
   ImGui::PopFont();
 
   ImVec2 canvasOrigin = ImGui::GetCursorScreenPos();
-  ImVec2 diagram_offset = canvasOrigin + ImVec2(400, 300);
+  ImVec2 diagram_offset = canvasOrigin + ImVec2(560, 300);
   ImDrawList *dl = ImGui::GetWindowDrawList();
 
-  ImVec2 canvasSize = {1700, 1100};
+  ImVec2 canvasSize = {1850, 1100};
 
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
@@ -86,7 +85,6 @@ void fluids_panel() {
   if (time(NULL) - last_clicked_valve_time > VALVE_CLICK_TIME_THRESHOLD) {
     last_clicked_valve = std::nullopt;
     last_clicked_throttle = -1;
-    last_clicked_qd = -1;
   }
 
   for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
@@ -104,7 +102,6 @@ void fluids_panel() {
         } else {
           last_clicked_valve = (valve_id)i;
           last_clicked_throttle = -1;
-          last_clicked_qd = -1;
           last_clicked_valve_time = time(NULL);
         }
       }
@@ -135,7 +132,6 @@ void fluids_panel() {
         } else {
           last_clicked_throttle = i;
           last_clicked_valve = std::nullopt;
-          last_clicked_qd = -1;
           last_clicked_valve_time = time(NULL);
         }
       }
@@ -146,33 +142,6 @@ void fluids_panel() {
     float valve_angle = fh_now(*valve.angle);
     DrawThrottleValve(center, valve.orientation, valve.name, valve.label_location + diagram_offset,
                       valve.commanded_open || valve_angle > 5, hovered, valve_angle);
-  }
-
-  for (int i = 0; i < NUMBER_OF_VEHICLE_QDS; i++) {
-    PID_QDLink &qd = pid_diagram.qd_links[i];
-    PID_Valve &gse_qd = gse_diagram.valves[qd.gse_id];
-    ImVec2 center = qd.location + diagram_offset;
-    bool hovered = MouseInValveHitbox(center, qd.orientation);
-    if (hovered) {
-      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-      if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
-        if (last_clicked_qd == i) {
-          gse_qd.state = gse_qd.state == VALVE_CLOSE ? VALVE_OPEN : VALVE_CLOSE;
-          send_valve_command();
-          last_clicked_qd = -1;
-        } else {
-          last_clicked_qd = i;
-          last_clicked_valve = std::nullopt;
-          last_clicked_throttle = -1;
-          last_clicked_valve_time = time(NULL);
-        }
-      }
-    }
-    if (last_clicked_qd == i) {
-      hovered = true;
-    }
-    DrawQDValve(center, qd.orientation, qd.name, qd.label_location + diagram_offset, gse_qd.state == VALVE_OPEN,
-                hovered);
   }
 
   for (int i = 0; i < NUMBER_OF_PID_ITEMS; i++) {
@@ -214,7 +183,9 @@ void fluids_panel() {
     } else if (pitem.pid_type == PID_Type::ManualValve) {
       DrawManualValve(center, pitem.name);
     } else if (pitem.pid_type == PID_Type::QD) {
-      DrawQD(center, pitem.orientation, pitem.name);
+      bool qd_connected = (gse_diagram.valves[GSE_SV_N2_01].state == VALVE_CLOSE);
+      ImVec2 label_off = (pitem.orientation == 'V') ? ImVec2(-60, 0) : ImVec2(0, 30);
+      DrawQDValve(center, pitem.orientation, pitem.name, center + label_off, qd_connected, false);
     }
   }
 
@@ -241,19 +212,15 @@ void fluids_panel() {
   dl->PopClipRect();
   ImGui::PopFont();
 
-  if (last_clicked_valve != std::nullopt || last_clicked_throttle >= 0 || last_clicked_qd >= 0) {
+  if (last_clicked_valve != std::nullopt || last_clicked_throttle >= 0) {
     const char *new_state;
     const char *target_name;
     if (last_clicked_valve != std::nullopt) {
       new_state = pid_diagram.valves[last_clicked_valve.value()].state == VALVE_OPEN ? "CLOSE" : "OPEN";
       target_name = pid_diagram.valves[last_clicked_valve.value()].name;
-    } else if (last_clicked_throttle >= 0) {
+    } else {
       new_state = pid_diagram.throttle_valves[last_clicked_throttle].commanded_open ? "CLOSE" : "OPEN";
       target_name = pid_diagram.throttle_valves[last_clicked_throttle].name;
-    } else {
-      gse_valve_id gid = pid_diagram.qd_links[last_clicked_qd].gse_id;
-      new_state = gse_diagram.valves[gid].state == VALVE_OPEN ? "DISCONNECT" : "CONNECT";
-      target_name = pid_diagram.qd_links[last_clicked_qd].name;
     }
     ImGui::Dummy(ImVec2(100, 0));
     ImGui::SameLine();

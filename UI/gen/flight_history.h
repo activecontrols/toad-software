@@ -117,6 +117,9 @@ struct flight_history_t {
       float GSE_PT_N2_FillLine[FLIGHT_HISTORY_LENGTH * 2];
       float GSE_PT_O2_FillLine[FLIGHT_HISTORY_LENGTH * 2];
     } pts;
+    struct {
+      float GSE_TC_O2_01[FLIGHT_HISTORY_LENGTH * 2];
+    } tcs;
     uint32_t valve_states[FLIGHT_HISTORY_LENGTH * 2];
     float n2_kbottle_fill[FLIGHT_HISTORY_LENGTH * 2];
     float lox_dewar_fill[FLIGHT_HISTORY_LENGTH * 2];

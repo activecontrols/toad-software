@@ -6,14 +6,13 @@
 #include <optional>
 
 // Vehicle P&ID counts (validated by static_assert in UI/gen/pid_diagram.cpp)
-#define NUMBER_OF_PID_ITEMS 17
+#define NUMBER_OF_PID_ITEMS 19
 #define NUMBER_OF_INSTRUMENTS 12
 #define NUMBER_OF_PIPES 46
-#define NUMBER_OF_VEHICLE_QDS 2
 
 // LILYPAD GSE P&ID counts (validated by static_assert in UI/gen/gse_diagram.cpp)
-#define NUMBER_OF_GSE_PID_ITEMS 6
-#define NUMBER_OF_GSE_INSTRUMENTS 5
+#define NUMBER_OF_GSE_PID_ITEMS 9
+#define NUMBER_OF_GSE_INSTRUMENTS 6
 #define NUMBER_OF_GSE_PIPES 17
 
 // Fluid line colors
@@ -41,8 +40,8 @@
 #define SMALL_NOZZEL_LENGTH 50
 #define REG_SIZE 20
 #define CHECK_VALVE_SIZE 15
-#define MANIFOLD_WIDTH 110
-#define MANIFOLD_HEIGHT 60
+#define MANIFOLD_WIDTH 160
+#define MANIFOLD_HEIGHT 70
 
 namespace PID_Type {
 enum PID_Type { Tank, Large_Nozzle, Small_Nozzle, Igniter, Reg, CheckValve, ManualValve, QD, Manifold };
@@ -127,7 +126,6 @@ struct GSE_Pipe {
 struct PID_Diagram {
   PID_Valve valves[NUM_SV_BV_VALVES];
   PID_ThrottleValve throttle_valves[2];
-  PID_QDLink qd_links[NUMBER_OF_VEHICLE_QDS];
   PID_Item pid_items[NUMBER_OF_PID_ITEMS];
   PID_Instrument instruments[NUMBER_OF_INSTRUMENTS];
   PID_Pipe pipes[NUMBER_OF_PIPES];

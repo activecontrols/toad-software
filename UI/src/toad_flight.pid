@@ -18,9 +18,6 @@ Ball, BV-FU-01, 850, -50, H, down
 Ball, BV-FU-03, 750, 250, V, left
 Throttle, BV-O2-04, -75, 450, H, down
 Throttle, BV-FU-04, 600, 700, H, down
-// Interactive Quick Disconnects (synced with GSE panel; green = connected, red = disconnected)
-QDLink, QD-N2-01, 460, 125, H, down
-QDLink, QD-O2-01, -320, 260, V, left
 
 Other Items:
 Type, Name, Loc X, Loc Y, Orientation / Color
@@ -41,6 +38,9 @@ CheckValve, CK-FU-01, 750, -90, V
 CheckValve, CK-FU-02, 525, 650, V
 CheckValve, CK-FU-03, 338, 325, V
 ManualValve, BV-FU-02, 850, 200, H
+// Quick Disconnects (green = connected, red = disconnected; actuated by GSE SV-N2-01)
+QD, QD-N2-01, 460, 125, H
+QD, QD-O2-01, -320, 260, V
 
 Instruments:
 Type, Name, Loc, Attach, Attach Method

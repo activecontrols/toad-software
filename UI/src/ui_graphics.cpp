@@ -562,7 +562,7 @@ void DrawReadout(ImVec2 center, ImVec2 attach_point, const char *name, const cha
   dl->AddText(center - ImVec2(0, unit_label_size.y / 2) + ImVec2(max_text_size.x, 0) * 0.35, unit_col, unit);
 
   int flip = 1;
-  if (attach_direction == 'b') {
+  if (attach_direction == 'b' || attach_direction == 'd') {
     flip = -1;
   }
   dl->AddText(center - pid_label_size / 2 + ImVec2(0, 30) * flip - ImVec2(max_text_size.x, 0) * 0.35, PID_COLOR_OUTLINE,
@@ -578,6 +578,8 @@ void DrawReadout(ImVec2 center, ImVec2 attach_point, const char *name, const cha
     dl->AddLine(rect_lm, attach_point, PID_COLOR_OUTLINE, 1);
   } else if (attach_direction == 'u') {
     dl->AddLine(rect_tm, ImVec2(rect_tm.x, attach_point.y), PID_COLOR_OUTLINE, 1);
+  } else if (attach_direction == 'd') {
+    dl->AddLine(rect_bm, ImVec2(rect_bm.x, attach_point.y), PID_COLOR_OUTLINE, 1);
   }
 }
 

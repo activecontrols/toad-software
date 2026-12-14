@@ -181,6 +181,8 @@ void commit_packet(gse_telemetry_t packet) {
   FlightHistory.gse.pts.GSE_PT_N2_FillLine[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_N2_FillLine;
   FlightHistory.gse.pts.GSE_PT_O2_FillLine[write_pos] = packet.pts.GSE_PT_O2_FillLine;
   FlightHistory.gse.pts.GSE_PT_O2_FillLine[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_O2_FillLine;
+  FlightHistory.gse.tcs.GSE_TC_O2_01[write_pos] = packet.tcs.GSE_TC_O2_01;
+  FlightHistory.gse.tcs.GSE_TC_O2_01[write_pos + FLIGHT_HISTORY_LENGTH] = packet.tcs.GSE_TC_O2_01;
   FlightHistory.gse.valve_states[write_pos] = packet.valve_states;
   FlightHistory.gse.valve_states[write_pos + FLIGHT_HISTORY_LENGTH] = packet.valve_states;
   FlightHistory.gse.n2_kbottle_fill[write_pos] = packet.n2_kbottle_fill;

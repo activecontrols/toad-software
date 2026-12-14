@@ -1,58 +1,63 @@
 Valves:
 Type, Name, Loc X, Loc Y, Orientation, Label
 // N2 High-Pressure Fill Circuit
-Needle, NV-N2-01, 240, -170, V, right
-Ball, BV-N2-01, 470, -75, H, down
-Ball, BV-N2-02, 620, -170, V, right
-QD, QD-N2-01, 790, -75, H, down
-// N2 Service Circuit (Orange) -> LOX Fill Purge
-Manual, MV-N2-01, 310, 265, H, down
+Ball, BV-N2-01, 430, -75, H, down
+Ball, BV-N2-02, 580, -170, V, right
+// N2 Service Circuit (Orange): QD Piston Release & LOX Line Purge
+Solenoid, SV-N2-01, 560, 140, H, down
+Manual, MV-N2-01, 360, 250, V, right
 // LOX Fill Circuit
-Ball, BV-O2-01, 160, 420, H, down
+Ball, BV-O2-01, 200, 420, H, down
 Ball, BV-O2-02, 540, 325, V, right
-QD, QD-O2-01, 790, 420, H, down
 
 Other Items:
 Type, Name, Loc X, Loc Y, Orientation / Color
 Tank, K-Bottles, -220, -75, N
 Reg, RG-N2-01, 80, -75, .
-Reg, RG-N2-02, 160, 150, .
-Manifold, SERVICE MANIFOLD, 410, 150, .
-CheckValve, CK-N2-01, 260, 355, V
+Reg, RG-N2-02, 120, 140, .
+Manifold, SERVICE MANIFOLD, 360, 140, .
+Manifold, QD PISTON, 740, 140, .
+CheckValve, CK-N2-01, 360, 345, V
 Tank, LOX Dewar, -220, 420, O
+// Quick Disconnects (green = connected, red = disconnected; actuated by SV-N2-01)
+QD, QD-N2-01, 760, -75, H
+QD, QD-O2-01, 760, 420, H
 
 Instruments:
 Type, Name, Loc, Attach, Attach Method, Field
-PT, PG-N2-01, K-Bottles topsensor, K-Bottles top, b, GSE_PT_N2_KBottles
-PT, PT-N2-01, 360 -150, 360 -75, b, GSE_PT_N2_01
-PT, PG-N2-03, 410 55, SERVICE MANIFOLD top, b, GSE_PT_N2_Service
-PT, PT-O2-01, 0 345, 0 420, b, GSE_PT_O2_01
-PT, PT-DEWAR, LOX Dewar topsensor, LOX Dewar top, b, GSE_PT_O2_Dewar
+PT, PG-N2-01, -204 -205, K-Bottles top, d, GSE_PT_N2_KBottles
+PT, PT-N2-01, 285 -140, 285 -75, d, GSE_PT_N2_01
+PT, PG-N2-03, 376 45, SERVICE MANIFOLD top, d, GSE_PT_N2_Service
+PT, PT-O2-01, -35 350, -35 420, d, GSE_PT_O2_01
+TC, TC-O2-01, 85 350, 85 420, d, GSE_TC_O2_01
+PT, PT-DEWAR, -204 290, LOX Dewar top, d, GSE_PT_O2_Dewar
 
 Pipes:
 Start, End, Color | Fill Valve | Purge Valve
 // --- N2 High-Pressure Fill Circuit (Green) ---
 K-Bottles right, RG-N2-01 left, N2
 RG-N2-01 right, BV-N2-01 left, N2
-240 -75, NV-N2-01 bottom, N2
-NV-N2-01 top, 240 -230, N2 | NV-N2-01
 BV-N2-01 right, QD-N2-01 left, N2 | BV-N2-01
-620 -75, BV-N2-02 bottom, N2 | BV-N2-01
-BV-N2-02 top, 620 -230, N2 | BV-N2-01 BV-N2-02
+580 -75, BV-N2-02 bottom, N2 | BV-N2-01
+BV-N2-02 top, 580 -230, N2 | BV-N2-01 BV-N2-02
 
 // --- N2 Service Circuit (Orange) ---
--40 -75, -40 150, N2
--40 150, RG-N2-02 left, N2
+-40 -75, -40 140, N2
+-40 140, RG-N2-02 left, N2
 RG-N2-02 right, SERVICE MANIFOLD left, N2_SVC
-SERVICE MANIFOLD bottom, 410 265, N2_SVC
-410 265, MV-N2-01 right, N2_SVC
-MV-N2-01 left, CK-N2-01 top, N2_SVC | MV-N2-01
-CK-N2-01 bottom, 260 420, N2_SVC | MV-N2-01
+// Pneumatic Piston QD Release branch
+SERVICE MANIFOLD right, SV-N2-01 left, N2_SVC
+SV-N2-01 right, QD PISTON left, N2_SVC | SV-N2-01
+// Straight vertical purge drop directly out of SERVICE MANIFOLD
+SERVICE MANIFOLD bottom, MV-N2-01 top, N2_SVC
+MV-N2-01 bottom, CK-N2-01 top, N2_SVC | MV-N2-01
+CK-N2-01 bottom, 360 420, N2_SVC | MV-N2-01
 
 // --- LOX Fill Circuit (Cyan; purges Orange when MV-N2-01 is open) ---
 LOX Dewar right, BV-O2-01 left, O2
 BV-O2-01 right, QD-O2-01 left, O2 | BV-O2-01 | MV-N2-01
 540 420, BV-O2-02 bottom, O2 | BV-O2-01 | MV-N2-01
+BV-O2-02 top, 540 265, O2 | BV-O2-01 BV-O2-02 | MV-N2-01 BV-O2-02
 
 Settings:
 VALVE_SIZE 30
@@ -61,5 +66,5 @@ TANK_HEIGHT 150
 REG_SIZE 20
 CHECK_VALVE_SIZE 15
 QD_SIZE 18
-MANIFOLD_WIDTH 130
-MANIFOLD_HEIGHT 60
+MANIFOLD_WIDTH 160
+MANIFOLD_HEIGHT 70

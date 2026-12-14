@@ -137,14 +137,25 @@ void gse_panel() {
       DrawCheckValve(center, pitem.orientation);
     } else if (pitem.pid_type == PID_Type::Manifold) {
       DrawManifold(center, pitem.name);
+    } else if (pitem.pid_type == PID_Type::QD) {
+      bool qd_connected = (gse_diagram.valves[GSE_SV_N2_01].state == VALVE_CLOSE);
+      DrawQDValve(center, pitem.orientation, pitem.name, center + ImVec2(0, 30), qd_connected, false);
     }
   }
 
-  // 4. Live Pressure Instruments
+  // 4. Live Pressure & Temperature Instruments
   for (int i = 0; i < NUMBER_OF_GSE_INSTRUMENTS; i++) {
     PID_Instrument psensor = gse_diagram.instruments[i];
-    DrawReadout(psensor.location + diagram_offset, psensor.attach_location + diagram_offset, psensor.name, "psia",
-                fh_now(*psensor.reading), psensor.attach_direction, PID_COLOR_READOUT_BOX_TEXT, PID_COLOR_OUTLINE);
+    const char *unit = "psia";
+    ImU32 text_col = PID_COLOR_READOUT_BOX_TEXT;
+    ImU32 unit_col = PID_COLOR_OUTLINE;
+    if (psensor.instrument_type == Instrument_Type::TC) {
+      unit = "K";
+      text_col = IM_COL32(255, 185, 50, 255);
+      unit_col = IM_COL32(255, 200, 100, 255);
+    }
+    DrawReadout(psensor.location + diagram_offset, psensor.attach_location + diagram_offset, psensor.name, unit,
+                fh_now(*psensor.reading), psensor.attach_direction, text_col, unit_col);
   }
 
   dl->PopClipRect();
@@ -172,8 +183,8 @@ void gse_panel() {
   if (last_clicked_gse_valve != std::nullopt) {
     gse_valve_id gid = last_clicked_gse_valve.value();
     const char *action_str;
-    if (gid == QD_N2_01 || gid == QD_O2_01) {
-      action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "DISCONNECT" : "CONNECT";
+    if (gid == GSE_SV_N2_01) {
+      action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "CONNECT QDs via" : "DISCONNECT QDs via";
     } else {
       action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "CLOSE" : "OPEN";
     }

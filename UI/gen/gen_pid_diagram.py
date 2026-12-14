@@ -169,8 +169,6 @@ void {init_fn}() {{
                 item_location_db[name + " right"] = (x + vsz, y, 'hor')
             item_location_db[name] = (x, y, 'center')
 
-        if not is_gse:
-            f.write(f'  static_assert({qd_counter} == NUMBER_OF_VEHICLE_QDS);\n')
         f.write('\n')
 
         item_counter = 0
@@ -230,12 +228,20 @@ void {init_fn}() {{
                     item_location_db[name + " left"] = (x - settings['REG_SIZE'], y, 'hor')
                     item_location_db[name + " right"] = (x + settings['REG_SIZE'], y, 'hor')
             if item_type == 'Manifold':
-                mw = settings.get('MANIFOLD_WIDTH', 110.0)
-                mh = settings.get('MANIFOLD_HEIGHT', 60.0)
+                mw = settings.get('MANIFOLD_WIDTH', 160.0)
+                mh = settings.get('MANIFOLD_HEIGHT', 70.0)
                 item_location_db[name + " left"] = (x - mw / 2, y, 'hor')
                 item_location_db[name + " right"] = (x + mw / 2, y, 'hor')
                 item_location_db[name + " top"] = (x, y - mh / 2, 'vert')
                 item_location_db[name + " bottom"] = (x, y + mh / 2, 'vert')
+            if item_type == 'QD':
+                qsz = settings.get('QD_SIZE', 18.0)
+                if orient == 'V':
+                    item_location_db[name + " top"] = (x, y - qsz, 'vert')
+                    item_location_db[name + " bottom"] = (x, y + qsz, 'vert')
+                else:
+                    item_location_db[name + " left"] = (x - qsz, y, 'hor')
+                    item_location_db[name + " right"] = (x + qsz, y, 'hor')
                 
         f.write(f'  static_assert({item_counter} == {item_macro});\n\n')
 
@@ -249,7 +255,7 @@ void {init_fn}() {{
             field_key = (parts[5] if len(parts) > 5 else name).replace('-', '_')
             item_type = item_type.replace(' ', '_')
             if is_gse:
-                reading = f"&FlightHistory.gse.pts.{sensor_name_map[field_key]}"
+                reading = f"&FlightHistory.gse.{item_type.lower()}s.{sensor_name_map[field_key]}"
             else:
                 reading = f"&FlightHistory.ec.{item_type.lower()}s.{sensor_name_map[field_key]}"
             x, y, _ = get_location(loc, item_location_db)
