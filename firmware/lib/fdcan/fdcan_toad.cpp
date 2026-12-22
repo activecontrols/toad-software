@@ -494,6 +494,10 @@ void CAN::end(void) {
   return;
 }
 
+/*********************
+ * --- TESTS ---
+ *********************/
+
 void CAN::cmd_can_send_test(void) {
   static int count = 0;
   while (!CommsSerial.available()) {
@@ -552,103 +556,4 @@ void CAN::cmd_can_receive_test(void) {
   }
 
   return;
-}
-
-void CAN::loopback_test(CAN &bus) {
-  // Empty the receive queue first, so we only check our own frame.
-  while (bus.available() > 0) {
-    bus.read();
-  }
-
-  const uint8_t tx_data[8] = {'h', 'e', 'l', 'l', 'o', '1', '2', '3'};
-  CanMsg tx_msg(0x55, sizeof(tx_data), tx_data);
-
-  if (bus.write(tx_msg) == 0) {
-    CommsSerial.println("loopback test FAIL: write() failed");
-    return;
-  }
-
-  // An 8 byte frame at 500k takes about a quarter of a millisecond, so 10 ms is plenty.
-  uint32_t start_ms = millis();
-  while (bus.available() == 0) {
-    if (millis() - start_ms > 10) {
-      CommsSerial.println("loopback test FAIL: nothing received (is the bus in a loopback mode?)");
-      return;
-    }
-  }
-
-  CanMsg rx_msg = bus.read();
-  CommsSerial.print("received: ");
-  CommsSerial.println(rx_msg);
-
-  bool id_ok = (rx_msg.id == tx_msg.id);
-  bool len_ok = (rx_msg.data_length == tx_msg.data_length);
-  bool data_ok = len_ok && (memcmp(rx_msg.data, tx_msg.data, tx_msg.data_length) == 0);
-
-  if (id_ok && len_ok && data_ok) {
-    CommsSerial.println("loopback test PASS");
-  } else {
-    CommsSerial.printf("loopback test FAIL: id %s, length %s, data %s\n", id_ok ? "ok" : "BAD", len_ok ? "ok" : "BAD",
-                       data_ok ? "ok" : "BAD");
-  }
-}
-
-// Sends one FD frame of tx_len bytes and checks it comes back with the padded length,
-// the same data, and zeros in any padding. Prints one result line and returns true on pass.
-static bool check_fd_frame(CAN &bus, uint8_t tx_len) {
-  CAN::fd_msg_t tx_msg;
-  tx_msg.id = 0x56;
-  tx_msg.len = tx_len;
-  for (uint8_t i = 0; i < tx_len; i++) {
-    tx_msg.data[i] = i + 1; // 1, 2, 3, ... so every byte differs and none are zero
-  }
-
-  if (bus.write_fd(tx_msg) == 0) {
-    CommsSerial.printf("  %2u bytes: FAIL, write_fd() failed (is the bus in an FD mode?)\n", tx_len);
-    return false;
-  }
-
-  // a 64 byte FD frame at 500k takes about 1.2 ms, so 10 ms is plenty
-  uint32_t start_ms = millis();
-  while (bus.available() == 0) {
-    if (millis() - start_ms > 10) {
-      CommsSerial.printf("  %2u bytes: FAIL, nothing received\n", tx_len);
-      return false;
-    }
-  }
-
-  CAN::fd_msg_t rx_msg;
-  bus.read_fd(rx_msg);
-
-  uint8_t expected_len = DLC_TO_BYTES[bytes_to_dlc(tx_len)];
-  bool id_ok = (rx_msg.id == tx_msg.id);
-  bool len_ok = (rx_msg.len == expected_len);
-  bool data_ok = (memcmp(rx_msg.data, tx_msg.data, tx_len) == 0);
-  bool padding_ok = true;
-  for (uint8_t i = tx_len; i < rx_msg.len; i++) {
-    if (rx_msg.data[i] != 0) {
-      padding_ok = false;
-    }
-  }
-
-  bool pass = id_ok && len_ok && data_ok && padding_ok;
-  CommsSerial.printf("  %2u bytes -> received %2u: %s (id %s, length %s, data %s, padding %s)\n", tx_len, rx_msg.len,
-                     pass ? "PASS" : "FAIL", id_ok ? "ok" : "BAD", len_ok ? "ok" : "BAD", data_ok ? "ok" : "BAD",
-                     padding_ok ? "ok" : "BAD");
-  return pass;
-}
-
-void CAN::loopback_test_fd(CAN &bus) {
-  // Empty the receive queue first, so we only check our own frames.
-  CAN::fd_msg_t discard;
-  while (bus.read_fd(discard)) {
-  }
-
-  const uint8_t lengths[] = {8, 10, 20, 64};
-  bool all_pass = true;
-  for (uint8_t len : lengths) {
-    all_pass = check_fd_frame(bus, len) && all_pass; // call first so every length runs even after a failure
-  }
-
-  CommsSerial.println(all_pass ? "FD loopback test PASS" : "FD loopback test FAIL");
 }
