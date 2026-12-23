@@ -408,7 +408,7 @@ int CAN::write_fd(const fd_msg_t &msg) {
     return 0; // this bus was started in classic mode and cannot send FD frames
   }
 
-  if (msg.len > 64) {
+  if (msg.data_length > 64) {
     return 0;
   }
 
@@ -420,7 +420,7 @@ int CAN::write_fd(const fd_msg_t &msg) {
   // The HAL copies the whole padded frame from our buffer (12 bytes for a 10 byte message),
   // so copy into a zeroed buffer to make sure the padding bytes are zero.
   uint8_t tx_buf[64] = {0};
-  memcpy(tx_buf, msg.data, msg.len);
+  memcpy(tx_buf, msg.data, msg.data_length);
 
   FDCAN_TxHeaderTypeDef tx_header = {0};
 
@@ -433,7 +433,7 @@ int CAN::write_fd(const fd_msg_t &msg) {
   }
 
   tx_header.TxFrameType = FDCAN_DATA_FRAME;
-  tx_header.DataLength = bytes_to_dlc(msg.len);
+  tx_header.DataLength = bytes_to_dlc(msg.data_length);
   tx_header.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
   // switch to data_bit_rate for the data phase if this bus was started with bit rate switching
   tx_header.BitRateSwitch = (this->frame_format == FDCAN_FRAME_FD_BRS) ? FDCAN_BRS_ON : FDCAN_BRS_OFF;
@@ -460,16 +460,16 @@ int CAN::write_fd(const fd_msg_t &msg) {
   return (status == HAL_OK) ? 1 : 0;
 }
 
-bool CAN::read_fd(fd_msg_t &msg) {
+CAN::fd_msg_t CAN::read_fd(void) {
   FDCAN_RxHeaderTypeDef rx_header = {0};
-  uint8_t rx_data[64] = {0};
+  fd_msg_t msg;
 
   if (this->hfdcan.Instance == nullptr || this->available() == 0) {
-    return false;
+    return fd_msg_t();
   }
 
-  if (HAL_FDCAN_GetRxMessage(&(this->hfdcan), FDCAN_RX_FIFO0, &(rx_header), rx_data) != HAL_OK) {
-    return false;
+  if (HAL_FDCAN_GetRxMessage(&(this->hfdcan), FDCAN_RX_FIFO0, &(rx_header), msg.data) != HAL_OK) {
+    return fd_msg_t();
   }
 
   msg.id = rx_header.Identifier;
@@ -478,9 +478,8 @@ bool CAN::read_fd(fd_msg_t &msg) {
   }
 
   // DataLength holds the DLC code (0-15), not a byte count, so convert it.
-  msg.len = DLC_TO_BYTES[rx_header.DataLength & 0xF];
-  memcpy(msg.data, rx_data, msg.len);
-  return true;
+  msg.data_length = DLC_TO_BYTES[rx_header.DataLength & 0xF];
+  return msg;
 }
 
 void CAN::end(void) {
@@ -553,6 +552,61 @@ void CAN::cmd_can_receive_test(void) {
     }
 
     delay(100);
+  }
+
+  return;
+}
+
+
+void CAN::cmd_fdcan_send_test(void) {
+  static int count = 0;
+  while (!CommsSerial.available()) {
+    fd_msg_t to_send(0x00, 48, (const uint8_t *)"HELLO1234567890123456789012345678900000000000000");
+
+    if (this->write_fd(to_send) != 1) {
+      CommsSerial.println("can.write() failed");
+
+      FDCAN_ErrorCountersTypeDef error_counters = {};
+      HAL_FDCAN_GetErrorCounters(&(this->hfdcan), &error_counters);
+
+      CommsSerial.printf("TxErrorCnt: %d\n", error_counters.TxErrorCnt);
+      // CommsSerial.printf("RxErrorCnt: %d\n", error_counters.RxErrorCnt);
+
+      FDCAN_ProtocolStatusTypeDef status = {};
+      HAL_FDCAN_GetProtocolStatus(&(this->hfdcan), &status);
+      CommsSerial.printf("Last error code: %d\n", status.LastErrorCode);
+      CommsSerial.printf("DataLastErrorCode: %lu\n", (unsigned long)status.DataLastErrorCode);
+      CommsSerial.printf("Activity: %lu\n", (unsigned long)status.Activity);
+      CommsSerial.printf("ErrorPassive: %lu\n", (unsigned long)status.ErrorPassive);
+      CommsSerial.printf("Warning: %lu\n", (unsigned long)status.Warning);
+      CommsSerial.printf("BusOff: %lu\n", (unsigned long)status.BusOff);
+      CommsSerial.printf("RxESIflag: %lu\n", (unsigned long)status.RxESIflag);
+      CommsSerial.printf("RxBRSflag: %lu\n", (unsigned long)status.RxBRSflag);
+      CommsSerial.printf("RxFDFflag: %lu\n", (unsigned long)status.RxFDFflag);
+      CommsSerial.printf("ProtocolException: %lu\n", (unsigned long)status.ProtocolException);
+      CommsSerial.printf("TDCvalue: %lu\n", (unsigned long)status.TDCvalue);
+
+      return;
+    }
+
+    while (this->available()) {
+      fd_msg_t msg = this->read_fd();
+
+      CommsSerial.printf("(%3d) Received message (0x%08X): %.*s\n", count++, msg.id, msg.data_length, msg.data);
+    }
+
+    delay(100);
+  }
+}
+
+void CAN::cmd_fdcan_receive_test(void) {
+  static int count = 0;
+  while (!CommsSerial.available()) {
+    while (this->available()) {
+      fd_msg_t msg = this->read_fd();
+
+      CommsSerial.printf("(%3d) Received message (0x%08X): %.*s\n", count++, msg.id, msg.data_length, msg.data);
+    }
   }
 
   return;

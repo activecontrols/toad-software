@@ -52,14 +52,14 @@ void setup() {
   bool all_modules_ok = true;
 
   all_modules_ok &= can_begin();
-  all_modules_ok &= RS485s::begin();
-  all_modules_ok &= PressureSensors::begin();
-  all_modules_ok &= TemperatureSensors::begin();
-  all_modules_ok &= ThrottleValves::begin();
-  all_modules_ok &= SolenoidValves::begin();
-  all_modules_ok &= TVC_Actuators::begin();
-  all_modules_ok &= ValveController::begin();
-  all_modules_ok &= Spark::begin();
+  // all_modules_ok &= RS485s::begin();
+  // all_modules_ok &= PressureSensors::begin();
+  // all_modules_ok &= TemperatureSensors::begin();
+  // all_modules_ok &= ThrottleValves::begin();
+  // all_modules_ok &= SolenoidValves::begin();
+  // all_modules_ok &= TVC_Actuators::begin();
+  // all_modules_ok &= ValveController::begin();
+  // all_modules_ok &= Spark::begin();
 
   if (!all_modules_ok) {
     while (true) {
@@ -137,8 +137,9 @@ bool can_begin(void) {
   is_ok &= can_tvc.begin(CanBitRate::BR_500k);
 
   CAN::config_t fc_config;
+  fc_config.nominal_bit_rate = CanBitRate::BR_500k;
   fc_config.frame_format = FDCAN_FRAME_FD_BRS;
-  fc_config.data_bit_rate = 8'000'000;
+  fc_config.data_bit_rate = 1'000'000;
   is_ok &= can_fc.begin(fc_config);
 
   if (is_ok) {
@@ -148,11 +149,11 @@ bool can_begin(void) {
     CommandRouter::add([]() { can_tvc.cmd_can_send_test(); }, "can_tvc_send_test");
     CommandRouter::add([]() { can_fc.cmd_can_receive_test(); }, "can_fc_receive_test");
     CommandRouter::add([]() { can_tvc.cmd_can_receive_test(); }, "can_tvc_receive_test");
-    CommandRouter::add([]() { CAN::loopback_test(can_tvc); }, "can_loopback_test",
-                       "Send a frame on can_tvc and check it comes back. Needs a loopback mode.");
-    CommandRouter::add([]() { CAN::loopback_test_fd(can_tvc); }, "can_fd_loopback_test",
-                       "Send FD frames of 8, 10, 20 and 64 bytes on can_tvc and check they come back. Needs an FD "
-                       "frame_format and a loopback mode.");
+
+    CommandRouter::add([]() { can_fc.cmd_fdcan_send_test(); }, "can_fc_send_test_fd");
+    CommandRouter::add([]() { can_tvc.cmd_fdcan_send_test(); }, "can_tvc_send_test_fd");
+    CommandRouter::add([]() { can_fc.cmd_fdcan_receive_test(); }, "can_fc_receive_test_fd");
+    CommandRouter::add([]() { can_tvc.cmd_fdcan_receive_test(); }, "can_tvc_receive_test_fd");
   }
 
   return is_ok;
