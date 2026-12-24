@@ -4,6 +4,7 @@
 #include "CommsSerial.h"
 #include "prog_pins.h"
 #include "toad_can_bus.h"
+#include "fdcan_toad.h"
 
 // TODO after rebasing - include fdcan_toad.h instead
 #include <api/CanMsg.h>
@@ -33,6 +34,7 @@
 CommsSerial_t<USBSerial> USB_CommsSerial;
 CommsSerial_t<Uart> HW_CommsSerial(PIN_HW_COMM_SERIAL_RX, PIN_HW_COMM_SERIAL_TX);
 CommsSerial_t<Uart> HW_FallbackSerial(PIN_HW_FALLBACK_SERIAL_RX, PIN_HW_FALLBACK_SERIAL_TX);
+CAN can_gse;
 
 SPIClass Prog_SPI(PIN_PROG_SPI_MOSI, PIN_PROG_SPI_MISO, PIN_PROG_SPI_SCK);
 
@@ -66,6 +68,7 @@ bool reply_success(); // send SUCCESS error to host
 template <typename T> bool reply(T data);
 
 void serial_tool_cmd();
+bool can_begin();
 
 uint16_t my_can_id;
 void setup() {
@@ -89,6 +92,7 @@ void setup() {
 
   pinMode(PIN_PROG_ID, INPUT);
   prog_type = (digitalRead(PIN_PROG_ID) == PROG_ID_FLIGHT_CONTROLLER) ? PROG_FLIGHT_CONTROLLER : PROG_ENGINE_CONTROLLER;
+
 
   delay(3000);
 
@@ -149,8 +153,6 @@ void enter_bootloader_cmd() {
     CommsSerial.println("Failure");
   }
 }
-
-template <typename T> void handle_command(T data) {}
 
 bool read_with_timeout(uint8_t *out, size_t count, uint32_t timeout_ms = 250) {
   uint32_t start_ms = millis();
@@ -289,4 +291,23 @@ bool reply_success() // send empty SUCCESS error to host
 {
   static constexpr char text[] = "SUCCESS";
   return reply_error<msg_error_t::SUCCESS, text>();
+}
+
+bool can_begin()
+{
+  CAN::config_t config = {};
+
+  config.data_bit_rate = 1'000'000;
+  config.frame_format = FDCAN_FRAME_FD_BRS;
+  config.mode = FDCAN_MODE_NORMAL;
+  config.nominal_bit_rate = CanBitRate::BR_500k;
+  if (can_gse.begin(config))
+  {
+    CommandRouter::add([]() { can_gse.cmd_can_send_test(); }, "can_gse_send_test");
+    CommandRouter::add([]() { can_gse.cmd_can_receive_test(); }, "can_gse_receive_test");
+
+    CommandRouter::add([]() { can_gse.cmd_fdcan_send_test(); }, "can_gse_send_test_fd");
+    CommandRouter::add([]() { can_gse.cmd_fdcan_receive_test(); }, "can_gse_receive_test_fd");
+  }
+  return false;
 }

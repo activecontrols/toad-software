@@ -1,0 +1,244 @@
+#include "mjcanfd.h"
+#include "util.h"
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <queue>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+#include "serial.h"
+
+namespace MJCanFD
+{
+
+static std::queue<msg_t> receive_queue; // queue for receiving the bus messages
+static std::string last_message = "";
+static std::string current_msg = "";
+
+bool begin(void)
+{
+    // check that the mjcanfd is connected and responsive
+
+    serial.print("conf get can.bitrate\n");
+
+    // should respond with two lines, the second being "OK"
+
+    ExitOnFail(receive_status() != "");
+
+    ExitOnFail(receive_status() == "OK");
+
+    return true;
+}
+
+bool configure(const char *settings_fp)
+{
+    // reset settings to their defaults
+    serial.print("conf default\n");
+    ExitOnFail(receive_status() == "OK");
+
+    // Set settings according to the configuration file
+    std::ifstream file("example.txt");
+
+    // Verify the file opened successfully
+    if (!file.is_open())
+    {
+        std::cerr << "Error: Could not open file.\n";
+        return 1;
+    }
+
+    std::string line;
+
+    // Write configuration line by line
+    while (std::getline(file, line))
+    {
+        if (line.empty())
+        {
+            continue;
+        }
+        serial.print("conf set ");
+        serial.print(line.c_str());
+        serial.write('\n');
+
+        ExitOnFail(receive_status() == "OK");
+    }
+
+    return true;
+}
+
+uint8_t parse_hex_nybble(char in)
+{
+    if (in >= '0' && in <= '9')
+    {
+        return in - '0';
+    }
+    else if (in >= 'A' && in <= 'F')
+    {
+        return in - 'A' + 10;
+    }
+    else
+    {
+        return in - 'a' + 10;
+    }
+}
+
+bool read_hex(const char **data, void *out, unsigned int max_size,
+              unsigned int &bytes_written)
+{
+    bytes_written = 0;
+    while ((max_size) && (**data))
+    {
+        char c_high = (**(data++));
+
+        // break on space (but skip it) or if next character is null terminator
+        if ((c_high == ' ') || (**data == 0))
+        {
+            break;
+        }
+
+        char c_low = (**(data++));
+
+        if (c_low == ' ')
+        {
+            break;
+        }
+
+        uint8_t val =
+            (parse_hex_nybble(c_high) << 4) | (parse_hex_nybble(c_low));
+
+        *((uint8_t *)out) = val;
+        out = ((uint8_t *)out) + 1;
+
+        --max_size;
+        (bytes_written)++;
+    }
+
+    if (!max_size)
+        return false;
+    return true;
+}
+
+poll_status_t poll(void)
+{
+    if (serial.available())
+    {
+        char c;
+        serial.read(&c, sizeof(c));
+
+        if (c == '\r')
+        {
+            return poll_status_t::NO_CHANGE;
+        }
+
+        if (c == '\n')
+        {
+            // current_msg contains a new message
+            last_message = current_msg;
+            current_msg.clear();
+
+            const char *msg_str = last_message.c_str();
+            uint16_t id_big_endian;
+            uint8_t data[sizeof(msg_t::data)];
+
+            if ((last_message.length() > 4) &&
+                (strncmp(msg_str, "rcv ", 4) == 0))
+            {
+                unsigned int bytes_written = 0;
+                read_hex(&msg_str, &id_big_endian, sizeof(id_big_endian),
+                         bytes_written);
+                read_hex(&msg_str, data, sizeof(data), bytes_written);
+
+                // big to little endian
+                uint16_t id_little_endian = ((id_big_endian << 8) & 0xFF) |
+                                            ((id_big_endian >> 8) & 0xFF);
+                receive_queue.push(
+                    msg_t(id_little_endian, bytes_written, data));
+
+                return poll_status_t::NEW_BUS_MSG;
+            }
+            else
+            {
+                return poll_status_t::NEW_INFO_MSG;
+            }
+        }
+        else
+        {
+            current_msg += c;
+        }
+    }
+    return poll_status_t::NO_CHANGE;
+}
+
+static std::string receive_status(unsigned long timeout_ms = 100)
+{
+    auto start = std::chrono::steady_clock::now();
+    while (poll() != poll_status_t::NEW_INFO_MSG)
+    {
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start);
+        if (elapsed.count() >= static_cast<long>(timeout_ms))
+        {
+            return "";
+        }
+    }
+    return last_message;
+}
+
+bool write(const msg_t &msg)
+{
+    constexpr auto print_hex_nybble = [](uint8_t nybble)
+    {
+        constexpr char LUT[] = "0123456789ABCDEF";
+        char c = LUT[nybble & 0xF];
+        serial.write(c);
+    };
+
+    serial.print("can std ");
+
+    // print id in big endian
+    for (int i = sizeof(msg.id) * 2 - 1; i >= 0; --i)
+    {
+        print_hex_nybble((msg.id >> (i * 4)) & 0xF);
+    }
+
+    serial.print(" ");
+
+    for (unsigned int i = 0; i < msg.len; ++i)
+    {
+        uint8_t v = msg.data[i];
+
+        print_hex_nybble((v >> 4) & 0xF);
+        print_hex_nybble(v & 0xF);
+    }
+
+    // require bitrate switching, required fdcan frame, disable remote frame
+    serial.print(" BFr\n");
+
+    // wait for "OK" from the mjcanfd
+    std::string status = receive_status(1000);
+
+    return (status == "OK");
+}
+
+bool read(msg_t &out, unsigned long timeout_ms = 1000)
+{
+    // wait for a message to be received, with timeout
+    auto start = std::chrono::steady_clock::now();
+    while (receive_queue.empty())
+    {
+        poll();
+
+        auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - start);
+        if (elapsed.count() >= static_cast<long>(timeout_ms))
+        {
+            return false;
+        }
+    }
+
+    out = receive_queue.front();
+    receive_queue.pop();
+    return true;
+}
+}; // namespace MJCanFD

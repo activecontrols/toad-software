@@ -1,14 +1,14 @@
 # Compiler and flags
 CXX      := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -O0 -g
-CPPFLAGS := -MMD -MP
+CPPFLAGS := -MMD -MP -I./include
 LDFLAGS  := -lserialport
 
 # Directories and files
 BUILD_DIR := build
 TARGET    := upload_tool
 
-SRCS := $(wildcard *.cpp)
+SRCS := $(wildcard src/*.cpp) main.cpp
 OBJS := $(SRCS:%.cpp=$(BUILD_DIR)/%.o)
 DEPS := $(OBJS:.o=.d)
 

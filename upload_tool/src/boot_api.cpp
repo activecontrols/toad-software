@@ -55,17 +55,15 @@ bool bank1_erase(void)
     // AN[25] erase bank 1
     constexpr uint16_t n_pages = 0xFFFE;
 
-    uint8_t mosi_data[3] = {
-        (n_pages >> 8) & 0xFF,
-        n_pages & 0xFF
-    };
+    uint8_t mosi_data[3] = {(n_pages >> 8) & 0xFF, n_pages & 0xFF};
 
     mosi_data[2] = mosi_data[0] ^ mosi_data[1];
 
     ExitOnFail(Prog_API::spi_transfer(mosi_data, nullptr, sizeof(mosi_data)));
 
     // Wait for ACK or NACK
-    ExitMsgOnFail(get_ack(), "bank1_erase(): bootloader rejected bank erase with NACK");
+    ExitMsgOnFail(get_ack(),
+                  "bank1_erase(): bootloader rejected bank erase with NACK");
 
     return true;
 }
@@ -82,11 +80,13 @@ bool sync_frame(void)
     return true;
 }
 
-bool write_memory(uint32_t addr, uint8_t* data, uint16_t len)
+bool write_memory(uint32_t addr, uint8_t *data, uint16_t len)
 {
-    ExitMsgOnFail(addr % 2 == 0, "write_memory(): addr must be a multiple of 2");
+    ExitMsgOnFail(addr % 2 == 0,
+                  "write_memory(): addr must be a multiple of 2");
     ExitMsgOnFail(len != 0, "write_memory(): len must be nonzero");
-    ExitMsgOnFail(len <= 256, "write_memory(): len must be no greater than 256 bytes");
+    ExitMsgOnFail(len <= 256,
+                  "write_memory(): len must be no greater than 256 bytes");
 
     uint16_t byte_count_to_write = len;
 
@@ -102,13 +102,10 @@ bool write_memory(uint32_t addr, uint8_t* data, uint16_t len)
 
     ExitOnFail(get_ack());
 
-    uint8_t addr_data[5] = 
-    {
-        static_cast<uint8_t>((addr >> 24) & 0xFF),
-        static_cast<uint8_t>((addr >> 16) & 0xFF),
-        static_cast<uint8_t>((addr >> 8) & 0xFF),
-        static_cast<uint8_t>(addr & 0xFF)
-    };
+    uint8_t addr_data[5] = {static_cast<uint8_t>((addr >> 24) & 0xFF),
+                            static_cast<uint8_t>((addr >> 16) & 0xFF),
+                            static_cast<uint8_t>((addr >> 8) & 0xFF),
+                            static_cast<uint8_t>(addr & 0xFF)};
 
     addr_data[4] = addr_data[0] ^ addr_data[1] ^ addr_data[2] ^ addr_data[3];
 
@@ -116,12 +113,15 @@ bool write_memory(uint32_t addr, uint8_t* data, uint16_t len)
 
     ExitOnFail(get_ack());
 
-    // maximum required length is (1 byte for length) + (up to 256 bytes data) + (1 byte checksum) = 258 bytes
+    // maximum required length is (1 byte for length) + (up to 256 bytes data) +
+    // (1 byte checksum) = 258 bytes
     uint8_t mosi_data[258];
     size_t put_idx = 0;
     memset(mosi_data, 0xFF, sizeof(mosi_data));
 
-    mosi_data[put_idx++] = (byte_count_to_write - 1); // first byte is 1 less than the number of bytes to write
+    mosi_data[put_idx++] =
+        (byte_count_to_write -
+         1); // first byte is 1 less than the number of bytes to write
 
     // next len bytes are the data
     memcpy(mosi_data + put_idx, data, len);

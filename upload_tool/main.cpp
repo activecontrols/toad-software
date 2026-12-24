@@ -1,39 +1,62 @@
-#include <iostream>
-#include <unistd.h>
-#include <stdint.h>
-#include <vector>
-#include <cstdio>
 #include <cstdint>
+#include <cstdio>
 #include <iomanip>
+#include <iostream>
+#include <stdint.h>
+#include <unistd.h>
+#include <vector>
 
-#include "can_bus_defs.h"
-#include "util.h"
-#include "prog_api.h"
 #include "boot_api.h"
+#include "can_bus_defs.h"
+#include "mjcanfd.h"
+#include "prog_api.h"
 #include "serial.h"
+#include "util.h"
 
 Serial serial;
 
 using namespace CAN_Programmer;
 
-bool program(FILE* f);
+bool program(FILE *f);
 
-int main(int argc, char* argv[])
+int main(int argc, char *argv[])
 {
 
     if (argc != 4)
     {
-        std::cerr << "Usage:\nupload_tool USB <serial port or tty> <path to .bin>\nOR\nupload_tool CAN <path to .bin>" << std::endl;
+        std::cerr << "Usage:\nupload_tool USB <serial port or tty> <path to "
+                     ".bin>\nOR\nupload_tool CAN <path to .bin>"
+                  << std::endl;
         return -1;
     }
 
-    if (strcmp(argv[1], "USB") != 0)
+    if (strcmp(argv[1], "USB") == 0)
     {
-        std::cerr << "Only USB upload is currently supported" << std::endl;
+        Prog_API::cmd_medium = Prog_API::medium_t::USB;
+    }
+    else if (strcmp(argv[1], "MJCANFD") == 0)
+    {
+        Prog_API::cmd_medium = Prog_API::medium_t::MJCANFD;
+        if (!MJCanFD::begin())
+        {
+            std::cerr << "MJCanFD failed to begin()" << std::endl;
+            return -1;
+        }
+
+        if (!MJCanFD::configure("./mjcan_settings.txt"))
+        {
+            std::cerr << "MJCanFD failed to configure()" << std::endl;
+            return -1;
+        }
+    }
+    else
+    {
+        std::cerr << "ERROR: Only mediums USB and MJCANFD are supported"
+                  << std::endl;
         return -1;
     }
 
-    FILE* f = fopen(argv[3], "rb");
+    FILE *f = fopen(argv[3], "rb");
 
     if (f == nullptr)
     {
@@ -43,7 +66,8 @@ int main(int argc, char* argv[])
 
     if (!serial.open(argv[2]))
     {
-        std::cerr << "Failed to open serial port: '" << argv[2] << "'" << std::endl;
+        std::cerr << "Failed to open serial port: '" << argv[2] << "'"
+                  << std::endl;
         fclose(f);
         return -1;
     }
@@ -55,8 +79,7 @@ int main(int argc, char* argv[])
     return 0;
 }
 
-
-bool program(FILE* f)
+bool program(FILE *f)
 {
     // Determine file size
     fseek(f, 0, SEEK_END);
@@ -98,13 +121,15 @@ bool program(FILE* f)
         {
             if (!feof(f))
             {
-                std::cerr << "\nGot error when reading from file:" << ferror(f) << std::endl;
+                std::cerr << "\nGot error when reading from file:" << ferror(f)
+                          << std::endl;
                 return false;
             }
             break;
         }
 
-        ExitMsgOnFail(Boot_API::write_memory(write_addr, tmp, read_count), "program(): Boot_API::write_memory() failed");
+        ExitMsgOnFail(Boot_API::write_memory(write_addr, tmp, read_count),
+                      "program(): Boot_API::write_memory() failed");
 
         write_addr += read_count;
 
@@ -117,10 +142,9 @@ bool program(FILE* f)
             int display_percent = (percent / 5) * 5;
             int filled = (display_percent * bar_width) / 100;
 
-            std::cout << "\r["
-                      << std::string(filled, '#')
-                      << std::string(bar_width - filled, '-')
-                      << "] " << std::setw(3) << display_percent << "% ("
+            std::cout << "\r[" << std::string(filled, '#')
+                      << std::string(bar_width - filled, '-') << "] "
+                      << std::setw(3) << display_percent << "% ("
                       << bytes_written << "/" << file_size << " bytes)"
                       << std::flush;
 
@@ -132,7 +156,8 @@ bool program(FILE* f)
             // check for eof
             if (!feof(f))
             {
-                std::cerr << "\nGot error when reading from file:" << ferror(f) << std::endl;
+                std::cerr << "\nGot error when reading from file:" << ferror(f)
+                          << std::endl;
                 return false;
             }
             // we have reached end of file
@@ -142,7 +167,8 @@ bool program(FILE* f)
 
     std::cout << "\nProgram complete" << std::endl;
 
-    // If we made it this far (upload success), then we can safely enter application firmware
+    // If we made it this far (upload success), then we can safely enter
+    // application firmware
     Prog_API::enter_app();
 
     std::cout << "Target reset into application firmware" << std::endl;
