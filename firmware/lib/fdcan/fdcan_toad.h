@@ -16,12 +16,48 @@ class CAN : public arduino::HardwareCAN {
 public:
   CAN(uint32_t tx_pin, uint32_t rx_pin);
 
-  enum class error_type_t { TX_ERROR, RX_ERROR, RX_ERROR_PASSIVE };
-
   // Initialize using standard Arduino CanBitRate enum.
   // Conforms to arduino::HardwareCAN interface.
   // Returns true on success, false on failure.
   bool begin(CanBitRate bit_rate) override;
+
+  // Settings for starting a bus.
+  struct config_t {
+    CanBitRate nominal_bit_rate = CanBitRate::BR_500k; // arbitration phase (and the whole frame without BRS)
+    uint32_t mode = FDCAN_MODE_NORMAL; // or FDCAN_MODE_INTERNAL_LOOPBACK / FDCAN_MODE_EXTERNAL_LOOPBACK for testing
+    uint32_t frame_format = FDCAN_FRAME_CLASSIC; // or FDCAN_FRAME_FD_NO_BRS / FDCAN_FRAME_FD_BRS
+    uint32_t data_bit_rate = 8'000'000;          // data phase in bit/s, only used with FDCAN_FRAME_FD_BRS
+  };
+
+  // CAN-FD message type
+  struct fd_msg_t {
+    fd_msg_t() {
+      return;
+    };
+
+    fd_msg_t(uint32_t id, uint8_t data_length, const uint8_t *data) {
+      this->id = id;
+      this->data_length = data_length;
+      memcpy(this->data, data, data_length);
+    }
+    uint32_t id = 0;
+    uint8_t data_length = 0; // number of data bytes, 0-64
+    uint8_t data[64] = {0};
+  };
+
+  // Transmit a CAN-FD frame. The bus must have been started with an FD frame_format.
+  // On an FDCAN_FRAME_FD_BRS bus the data phase is sent at data_bit_rate.
+  // Lengths that are not a valid FD size are padded with zeros to the next valid size (e.g. 10 -> 12).
+  // Returns 1 on success, 0 on error or timeout.
+  int write_fd(const fd_msg_t &msg);
+
+  // Take the next received frame (classic or FD) out of the receive FIFO.
+  // Returns true and fills msg if a frame was waiting, false if not.
+  fd_msg_t read_fd(void);
+
+  // Initialize with full control over the settings.
+  // Returns true on success, false on failure.
+  bool begin(const config_t &config);
 
   // Get number of messages waiting in the receive FIFO.
   // Conforms to arduino::HardwareCAN interface.
@@ -54,10 +90,17 @@ public:
   /* Test receiving data on one CAN, and send a frame after every received message */
   void cmd_can_receive_test(void);
 
+  /* Test sending data on one CAN, and expect to receive data after every message */
+  void cmd_fdcan_send_test(void);
+
+  /* Test receiving data on one CAN, and send a frame after every received message */
+  void cmd_fdcan_receive_test(void);
+
 private:
   FDCAN_HandleTypeDef hfdcan = {0};
   uint32_t tx_pin = 0;
   uint32_t rx_pin = 0;
+  uint32_t frame_format = FDCAN_FRAME_CLASSIC;
 };
 
 template <CAN &sender, CAN &receiver> void cmd_can_loopback(void) {

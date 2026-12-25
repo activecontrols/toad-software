@@ -135,7 +135,12 @@ bool can_begin(void) {
   bool is_ok = true;
 
   is_ok &= can_tvc.begin(CanBitRate::BR_500k);
-  is_ok &= can_fc.begin(CanBitRate::BR_500k);
+
+  CAN::config_t fc_config;
+  fc_config.nominal_bit_rate = CanBitRate::BR_500k;
+  fc_config.frame_format = FDCAN_FRAME_FD_BRS;
+  fc_config.data_bit_rate = 1'000'000;
+  is_ok &= can_fc.begin(fc_config);
 
   if (is_ok) {
     CommandRouter::add(cmd_can_loopback<can_tvc, can_fc>, "tvc_to_fc_test");
@@ -144,6 +149,11 @@ bool can_begin(void) {
     CommandRouter::add([]() { can_tvc.cmd_can_send_test(); }, "can_tvc_send_test");
     CommandRouter::add([]() { can_fc.cmd_can_receive_test(); }, "can_fc_receive_test");
     CommandRouter::add([]() { can_tvc.cmd_can_receive_test(); }, "can_tvc_receive_test");
+
+    CommandRouter::add([]() { can_fc.cmd_fdcan_send_test(); }, "can_fc_send_test_fd");
+    CommandRouter::add([]() { can_tvc.cmd_fdcan_send_test(); }, "can_tvc_send_test_fd");
+    CommandRouter::add([]() { can_fc.cmd_fdcan_receive_test(); }, "can_fc_receive_test_fd");
+    CommandRouter::add([]() { can_tvc.cmd_fdcan_receive_test(); }, "can_tvc_receive_test_fd");
   }
 
   return is_ok;

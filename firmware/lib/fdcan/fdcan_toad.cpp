@@ -6,6 +6,19 @@
 
 using namespace arduino;
 
+// CAN-FD payload sizes, indexed by DLC (data length code).
+static const uint8_t DLC_TO_BYTES[16] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64};
+
+// Smallest DLC whose payload holds len bytes. len must be 0-64.
+static uint32_t bytes_to_dlc(uint8_t len) {
+  for (uint32_t dlc = 0; dlc < 16; dlc++) {
+    if (DLC_TO_BYTES[dlc] >= len) {
+      return dlc;
+    }
+  }
+  return 15; // not reached when len <= 64
+}
+
 /* enable GPIO clock and configure pin (must pass a bit mask for which pin(s) to configure on the specific port) */
 static void CAN_init_gpio_dynamic(uint32_t pin, const PinMap pin_map[]) {
 
@@ -21,10 +34,17 @@ CAN::CAN(uint32_t _tx_pin, uint32_t _rx_pin) {
   this->hfdcan = {0};
 }
 
+// Arduino HardwareCAN entry point: normal mode at the given bit rate.
+bool CAN::begin(CanBitRate _bitrate) {
+  config_t config;
+  config.nominal_bit_rate = _bitrate;
+  return begin(config);
+}
+
 // jhillman adapted from
 // https://github.com/STMicroelectronics/STM32CubeH7/blob/master/Projects/STM32H743I-EVAL/Examples/FDCAN/FDCAN_Classic_Frame_Networking/Src/main.c
-bool CAN::begin(CanBitRate _bitrate) {
-  uint32_t bit_rate = (uint32_t)_bitrate;
+bool CAN::begin(const config_t &config) {
+  uint32_t bit_rate = (uint32_t)config.nominal_bit_rate;
 
   FDCAN_GlobalTypeDef *inst_1 =
       static_cast<FDCAN_GlobalTypeDef *>(pinmap_find_peripheral(digitalPinToPinName(tx_pin), PinMap_CAN_TD));
@@ -41,6 +61,12 @@ bool CAN::begin(CanBitRate _bitrate) {
   if (bit_rate == 0U || bit_rate > 1'000'000U) {
     // not allowed for normal CAN operation
     CommsSerial.println("Error: invalid CAN bit rate supplied");
+    return false;
+  }
+
+  if (config.frame_format != FDCAN_FRAME_CLASSIC && config.frame_format != FDCAN_FRAME_FD_NO_BRS &&
+      config.frame_format != FDCAN_FRAME_FD_BRS) {
+    CommsSerial.println("Error: invalid CAN frame format");
     return false;
   }
 
@@ -91,10 +117,59 @@ bool CAN::begin(CanBitRate _bitrate) {
     return false;
   }
 
+  // Data phase timing, only used when bit rate switching is on.
+  // Same idea as the nominal timing above, but the registers are smaller (DataTimeSeg1 1-32,
+  // DataTimeSeg2 1-16), so a data bit can be at most 1 + 32 + 16 = 49 tq. Use the smallest prescaler
+  // that fits: more tq per bit places the sample point more precisely, and TDC only works with a
+  // data prescaler of 1 or 2. At 8 Mbit/s: prescaler 1, 15 tq per bit.
+  uint32_t data_prescaler = 0;
+  uint32_t data_seg_1_tq = 0;
+  uint32_t data_seg_2_tq = 0;
+
+  if (config.frame_format == FDCAN_FRAME_FD_BRS) {
+    const uint32_t data_bit_rate = config.data_bit_rate;
+
+    if (data_bit_rate <= bit_rate || data_bit_rate > 8'000'000U) {
+      CommsSerial.println("Error: CAN data bit rate must be faster than the nominal rate and at most 8 Mbit/s");
+      return false;
+    }
+
+    uint32_t data_bit_time_tq = 0;
+    for (uint32_t p = 1; p <= 32; p++) {
+      if ((can_ker_ck % (p * data_bit_rate)) != 0) {
+        continue; // this prescaler can't produce the rate exactly
+      }
+
+      uint32_t tq = can_ker_ck / (p * data_bit_rate);
+      if (tq <= 49) {
+        data_prescaler = p;
+        data_bit_time_tq = tq;
+        break;
+      }
+    }
+
+    if (data_prescaler == 0) {
+      CommsSerial.println("Error: CAN data bit rate can't be made exactly from the 120 MHz clock");
+      return false;
+    }
+
+    // place the data phase sample point at approx. 75% (at 8 Mbit/s: 11 of 15 tq, 73%)
+    uint32_t data_tq_before_sample = 75 * data_bit_time_tq / 100;
+    data_seg_1_tq = data_tq_before_sample - 1; // minus the 1 tq sync segment, same as nominal
+    data_seg_2_tq = data_bit_time_tq - data_tq_before_sample;
+
+    if (data_tq_before_sample < 2 || data_seg_1_tq > 32 || data_seg_2_tq < 1 || data_seg_2_tq > 16) {
+      CommsSerial.println("Error: CAN data phase seg_1 or seg_2 calculated values are invalid");
+      return false;
+    }
+  }
+
   // FDCAN_FilterTypeDef sFilterConfig;
 
-  this->hfdcan.Init.FrameFormat = FDCAN_FRAME_CLASSIC;
-  this->hfdcan.Init.Mode = FDCAN_MODE_NORMAL;
+  this->frame_format = config.frame_format;
+
+  this->hfdcan.Init.FrameFormat = config.frame_format;
+  this->hfdcan.Init.Mode = config.mode;
   this->hfdcan.Init.AutoRetransmission = ENABLE;
   this->hfdcan.Init.TransmitPause = DISABLE;
   this->hfdcan.Init.ProtocolException = ENABLE;
@@ -102,6 +177,11 @@ bool CAN::begin(CanBitRate _bitrate) {
   this->hfdcan.Init.NominalSyncJumpWidth = 8U < seg_2_tq ? 8U : seg_2_tq;
   this->hfdcan.Init.NominalTimeSeg1 = seg_1_tq;
   this->hfdcan.Init.NominalTimeSeg2 = seg_2_tq;
+  // The HAL only writes these when FrameFormat is FDCAN_FRAME_FD_BRS; otherwise they are ignored.
+  this->hfdcan.Init.DataPrescaler = data_prescaler;
+  this->hfdcan.Init.DataSyncJumpWidth = data_seg_2_tq;
+  this->hfdcan.Init.DataTimeSeg1 = data_seg_1_tq;
+  this->hfdcan.Init.DataTimeSeg2 = data_seg_2_tq;
   this->hfdcan.Init.StdFiltersNbr = 0; // not using any filters on this bus - that way CPU receives all messages (since
                                        // we are just talking to actuators anyway, this is fine)
   this->hfdcan.Init.ExtFiltersNbr = 0;
@@ -114,16 +194,19 @@ bool CAN::begin(CanBitRate _bitrate) {
 // H7 forces the user to determine these values; on the G4 the HAL automatically decides RAM start address and
 // buffer/fifo sizes see FDCAN_CalcultateRamBlockAddresses() of stm32g4xx_hal_fdcan.c
 #if defined(STM32H7)
+  // FD frames can carry up to 64 bytes, so each receive and transmit slot needs room for that. Classic needs 8.
+  // (On the G4 every slot is always 64 bytes, so there is nothing to choose.)
+  const uint32_t elmt_size = (config.frame_format == FDCAN_FRAME_CLASSIC) ? FDCAN_DATA_BYTES_8 : FDCAN_DATA_BYTES_64;
   this->hfdcan.Init.MessageRAMOffset =
       (this->hfdcan.Instance == FDCAN1 ? 0 : 1280); // FDCAN1 gets 0-1279, FDCAN2 gets 1280-2559
   this->hfdcan.Init.RxFifo0ElmtsNbr = 8;
-  this->hfdcan.Init.RxFifo0ElmtSize = FDCAN_DATA_BYTES_8;
+  this->hfdcan.Init.RxFifo0ElmtSize = elmt_size;
   this->hfdcan.Init.RxFifo1ElmtsNbr = 0;
   this->hfdcan.Init.RxBuffersNbr = 0;
   this->hfdcan.Init.TxEventsNbr = 0;
   this->hfdcan.Init.TxBuffersNbr = 1;
   this->hfdcan.Init.TxFifoQueueElmtsNbr = 0;
-  this->hfdcan.Init.TxElmtSize = FDCAN_DATA_BYTES_8;
+  this->hfdcan.Init.TxElmtSize = elmt_size;
 #endif
 
   // step (1) refers to steps as they are defined by the HAL reference
@@ -144,6 +227,19 @@ bool CAN::begin(CanBitRate _bitrate) {
   // step 1 end
 
   // step 2: configure the FDCAN peripheral
+
+  // Transmitter delay compensation (TDC). A node checks every bit it sends by reading it back
+  // through the transceiver. At fast data rates that echo arrives after the normal check point,
+  // so TDC moves the check point later. Offset = DataPrescaler * DataTimeSeg1 (about where the
+  // sample point is), filter 0, as in ST's FDCAN examples. Must be set after Init and before Start.
+  if (config.frame_format == FDCAN_FRAME_FD_BRS && data_prescaler <= 2) {
+    if (HAL_FDCAN_ConfigTxDelayCompensation(&(this->hfdcan), data_prescaler * data_seg_1_tq, 0) != HAL_OK ||
+        HAL_FDCAN_EnableTxDelayCompensation(&(this->hfdcan)) != HAL_OK) {
+      CommsSerial.println("Error: could not configure CAN transmitter delay compensation");
+      return false;
+    }
+  }
+
   // filter creation should go around here, but we are not using any (no filtering)
 
   /* Configure global filter to accept all 11 bit ID frames (and reject remote frames); jhillman todo: confirm the
@@ -301,6 +397,91 @@ CanMsg CAN::read(void) {
   return CanMsg(arduino_msg_id, len, rx_data);
 }
 
+// The bus must have been started with an FD frame_format.
+// Lengths that are not a valid FD size are padded with zeros (e.g. 10 -> 12).
+int CAN::write_fd(const fd_msg_t &msg) {
+  if (this->hfdcan.Instance == nullptr) {
+    return 0;
+  }
+
+  if (this->frame_format == FDCAN_FRAME_CLASSIC) {
+    return 0; // this bus was started in classic mode and cannot send FD frames
+  }
+
+  if (msg.data_length > 64) {
+    return 0;
+  }
+
+  // wait for the single transmit slot to be free
+  if (this->flush(4U) == false) {
+    return 0;
+  }
+
+  // The HAL copies the whole padded frame from our buffer (12 bytes for a 10 byte message),
+  // so copy into a zeroed buffer to make sure the padding bytes are zero.
+  uint8_t tx_buf[64] = {0};
+  memcpy(tx_buf, msg.data, msg.data_length);
+
+  FDCAN_TxHeaderTypeDef tx_header = {0};
+
+  if (msg.id & CanMsg::CAN_EFF_FLAG) {
+    tx_header.Identifier = msg.id & CanMsg::CAN_EFF_MASK;
+    tx_header.IdType = FDCAN_EXTENDED_ID;
+  } else {
+    tx_header.Identifier = msg.id & CanMsg::CAN_SFF_MASK;
+    tx_header.IdType = FDCAN_STANDARD_ID;
+  }
+
+  tx_header.TxFrameType = FDCAN_DATA_FRAME;
+  tx_header.DataLength = bytes_to_dlc(msg.data_length);
+  tx_header.ErrorStateIndicator = FDCAN_ESI_ACTIVE;
+  // switch to data_bit_rate for the data phase if this bus was started with bit rate switching
+  tx_header.BitRateSwitch = (this->frame_format == FDCAN_FRAME_FD_BRS) ? FDCAN_BRS_ON : FDCAN_BRS_OFF;
+  tx_header.FDFormat = FDCAN_FD_CAN;
+  tx_header.TxEventFifoControl = FDCAN_NO_TX_EVENTS;
+  tx_header.MessageMarker = 0;
+
+  HAL_StatusTypeDef status;
+
+#if defined(STM32H7)
+  // H7: (1) place the message in transmit buffer 0, (2) request its transmission
+  status = HAL_FDCAN_AddMessageToTxBuffer(&(this->hfdcan), &tx_header, tx_buf, FDCAN_TX_BUFFER0);
+  if (status != HAL_OK) {
+    return 0;
+  }
+  status = HAL_FDCAN_EnableTxBufferRequest(&(this->hfdcan), FDCAN_TX_BUFFER0);
+#elif defined(STM32G4)
+  // G4: adding to the transmit queue also requests the transmission
+  status = HAL_FDCAN_AddMessageToTxFifoQ(&(this->hfdcan), &tx_header, tx_buf);
+#else
+#error Error
+#endif
+
+  return (status == HAL_OK) ? 1 : 0;
+}
+
+CAN::fd_msg_t CAN::read_fd(void) {
+  FDCAN_RxHeaderTypeDef rx_header = {0};
+  fd_msg_t msg;
+
+  if (this->hfdcan.Instance == nullptr || this->available() == 0) {
+    return fd_msg_t();
+  }
+
+  if (HAL_FDCAN_GetRxMessage(&(this->hfdcan), FDCAN_RX_FIFO0, &(rx_header), msg.data) != HAL_OK) {
+    return fd_msg_t();
+  }
+
+  msg.id = rx_header.Identifier;
+  if (rx_header.IdType == FDCAN_EXTENDED_ID) {
+    msg.id |= CanMsg::CAN_EFF_FLAG;
+  }
+
+  // DataLength holds the DLC code (0-15), not a byte count, so convert it.
+  msg.data_length = DLC_TO_BYTES[rx_header.DataLength & 0xF];
+  return msg;
+}
+
 void CAN::end(void) {
   if (this->hfdcan.Instance == nullptr) {
     return;
@@ -311,6 +492,10 @@ void CAN::end(void) {
   HAL_FDCAN_Stop(&(this->hfdcan));
   return;
 }
+
+/*********************
+ * --- TESTS ---
+ *********************/
 
 void CAN::cmd_can_send_test(void) {
   static int count = 0;
@@ -368,4 +553,61 @@ void CAN::cmd_can_receive_test(void) {
 
     delay(100);
   }
+
+  return;
+}
+
+
+void CAN::cmd_fdcan_send_test(void) {
+  static int count = 0;
+  while (!CommsSerial.available()) {
+    fd_msg_t to_send(0x00, 48, (const uint8_t *)"HELLO1234567890123456789012345678900000000000000");
+
+    if (this->write_fd(to_send) != 1) {
+      CommsSerial.println("can.write() failed");
+
+      FDCAN_ErrorCountersTypeDef error_counters = {};
+      HAL_FDCAN_GetErrorCounters(&(this->hfdcan), &error_counters);
+
+      CommsSerial.printf("TxErrorCnt: %d\n", error_counters.TxErrorCnt);
+      // CommsSerial.printf("RxErrorCnt: %d\n", error_counters.RxErrorCnt);
+
+      FDCAN_ProtocolStatusTypeDef status = {};
+      HAL_FDCAN_GetProtocolStatus(&(this->hfdcan), &status);
+      CommsSerial.printf("Last error code: %d\n", status.LastErrorCode);
+      CommsSerial.printf("DataLastErrorCode: %lu\n", (unsigned long)status.DataLastErrorCode);
+      CommsSerial.printf("Activity: %lu\n", (unsigned long)status.Activity);
+      CommsSerial.printf("ErrorPassive: %lu\n", (unsigned long)status.ErrorPassive);
+      CommsSerial.printf("Warning: %lu\n", (unsigned long)status.Warning);
+      CommsSerial.printf("BusOff: %lu\n", (unsigned long)status.BusOff);
+      CommsSerial.printf("RxESIflag: %lu\n", (unsigned long)status.RxESIflag);
+      CommsSerial.printf("RxBRSflag: %lu\n", (unsigned long)status.RxBRSflag);
+      CommsSerial.printf("RxFDFflag: %lu\n", (unsigned long)status.RxFDFflag);
+      CommsSerial.printf("ProtocolException: %lu\n", (unsigned long)status.ProtocolException);
+      CommsSerial.printf("TDCvalue: %lu\n", (unsigned long)status.TDCvalue);
+
+      return;
+    }
+
+    while (this->available()) {
+      fd_msg_t msg = this->read_fd();
+
+      CommsSerial.printf("(%3d) Received message (0x%08X): %.*s\n", count++, msg.id, msg.data_length, msg.data);
+    }
+
+    delay(100);
+  }
+}
+
+void CAN::cmd_fdcan_receive_test(void) {
+  static int count = 0;
+  while (!CommsSerial.available()) {
+    while (this->available()) {
+      fd_msg_t msg = this->read_fd();
+
+      CommsSerial.printf("(%3d) Received message (0x%08X): %.*s\n", count++, msg.id, msg.data_length, msg.data);
+    }
+  }
+
+  return;
 }
