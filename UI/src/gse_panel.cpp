@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "flight_data.h"
 #include "flight_history.h"
+#include "fluids_plots.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "time.h"
@@ -30,6 +31,7 @@ void gse_panel() {
   // Invisible button to capture input for the canvas (allow overlapping widgets like RG-N2-01 input)
   ImGui::SetNextItemAllowOverlap();
   ImGui::InvisibleButton("gse_canvas", canvasSize);
+  bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12);
 
   // 1. Draw pipes first
@@ -155,7 +157,16 @@ void gse_panel() {
       text_col = IM_COL32(255, 185, 50, 255);
       unit_col = IM_COL32(255, 200, 100, 255);
     }
-    DrawReadout(psensor.location + diagram_offset, psensor.attach_location + diagram_offset, psensor.name, unit,
+    ImVec2 readout_pos = psensor.location + diagram_offset;
+    if (canvas_hovered && MouseInReadoutHitbox(readout_pos)) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      ImGui::SetTooltip("%s: Double-click to plot (Shift+double-click to overlay)", psensor.name);
+      if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        fluids_plots_on_readout_double_click(psensor.reading, ImGui::GetIO().KeyShift);
+      }
+    }
+
+    DrawReadout(readout_pos, psensor.attach_location + diagram_offset, psensor.name, unit,
                 fh_now(*psensor.reading), psensor.attach_direction, text_col, unit_col);
   }
 

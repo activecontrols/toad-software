@@ -26,3 +26,4 @@ void DrawReadout(ImVec2 center, ImVec2 attach_point, const char *name, const cha
                  ImU32 unit_col = IM_COL32(200, 200, 200, 255));
 
 bool MouseInValveHitbox(ImVec2 center, char orientation);
+bool MouseInReadoutHitbox(ImVec2 center);

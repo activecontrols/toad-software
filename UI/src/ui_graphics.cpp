@@ -607,3 +607,13 @@ bool MouseInValveHitbox(ImVec2 center, char orientation) {
   ImVec2 mouse_pos = ImGui::GetMousePos();
   return (mouse_pos.x >= tl.x && mouse_pos.x <= br.x && mouse_pos.y >= tl.y && mouse_pos.y <= br.y);
 }
+
+bool MouseInReadoutHitbox(ImVec2 center) {
+  ImVec2 max_text_size = ImGui::CalcTextSize("8888.8");
+  ImVec2 rect_tl = center - max_text_size / 2 - ImVec2(5, 5) - ImVec2(max_text_size.x, 0) * 0.35;
+  ImVec2 rect_br = center + max_text_size / 2 + ImVec2(5, 5) - ImVec2(max_text_size.x, 0) * 0.35;
+
+  ImVec2 mouse_pos = ImGui::GetMousePos();
+  return (mouse_pos.x >= rect_tl.x && mouse_pos.x <= rect_br.x && mouse_pos.y >= rect_tl.y &&
+          mouse_pos.y <= rect_br.y);
+}

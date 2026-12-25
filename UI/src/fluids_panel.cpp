@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "flight_data.h"
 #include "flight_history.h"
+#include "fluids_plots.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include "time.h"
@@ -30,6 +31,7 @@ void fluids_panel() {
 
   // Invisible button to capture input for the whole canvas
   ImGui::InvisibleButton("canvas", canvasSize);
+  bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12); // reduce font size for diagram
 
   // draw pipes first so other items end up on top
@@ -204,7 +206,16 @@ void fluids_panel() {
       unit_col = IM_COL32(255, 200, 100, 255); // Light Amber
     }
 
-    DrawReadout(psensor.location + diagram_offset, psensor.attach_location + diagram_offset, psensor.name, unit,
+    ImVec2 readout_pos = psensor.location + diagram_offset;
+    if (canvas_hovered && MouseInReadoutHitbox(readout_pos)) {
+      ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+      ImGui::SetTooltip("%s: Double-click to plot (Shift+double-click to overlay)", psensor.name);
+      if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        fluids_plots_on_readout_double_click(psensor.reading, ImGui::GetIO().KeyShift);
+      }
+    }
+
+    DrawReadout(readout_pos, psensor.attach_location + diagram_offset, psensor.name, unit,
                 fh_now(*psensor.reading), psensor.attach_direction);
   }
 
