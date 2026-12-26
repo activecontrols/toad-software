@@ -22,6 +22,7 @@ void build_dock_layout(ImGuiID dockspace_id) {
   ImGui::DockBuilderDockWindow(FSW_AVI_PANEL, left_dock);
   ImGui::DockBuilderDockWindow(FLUIDS_PANEL, left_dock);
   ImGui::DockBuilderDockWindow(GSE_PANEL, left_dock);
+  ImGui::DockBuilderDockWindow(AUTOSEQ_PANEL, left_dock);
   ImGui::DockBuilderDockWindow(GNC_PANEL, left_dock);
   ImGui::DockBuilderDockWindow(FLUIDS_PLOTS_PANEL, right_dock);
 
@@ -40,6 +41,8 @@ void render_loop() {
 
   ImGui::Begin("MainWindow", nullptr, flags);
 
+  draw_global_autoseq_bar();
+
   ImGuiID dockspace_id = ImGui::GetID("MyDockspace");
   ImGui::DockSpace(dockspace_id, ImVec2(0, 0), ImGuiDockNodeFlags_AutoHideTabBar);
 
@@ -53,12 +56,10 @@ void render_loop() {
   fluids_panel();
   fluids_plots_panel();
   gse_panel();
+  autoseq_panel();
   gnc_panel();
 
   ImGui::End();
 }
 
-// TODO - lockout during autoseq
 // TODO - pressure history viewer (with redlines)
-// TODO - autoseq viewer
-// TODO - autoseq stuff

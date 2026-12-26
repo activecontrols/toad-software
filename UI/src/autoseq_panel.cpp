@@ -1,0 +1,771 @@
+#include "autoseq_protocol.h"
+#include "flight_data.h"
+#include "flight_history.h"
+#include "imgui.h"
+#include "implot.h"
+#include "pid_diagram.h"
+#include "ui.h"
+#include <algorithm>
+#include <stdio.h>
+#include <string.h>
+#include <string>
+#include <vector>
+
+namespace {
+
+struct ValveChoice {
+  uint8_t bit;
+  std::string label;
+  ImVec4 color;
+};
+
+static const char *kThrottleNames[2] = {"BV-O2-04 (OX)", "BV-FU-04 (FU)"};
+
+static std::vector<ValveChoice> g_valve_choices;
+static std::vector<autoseq_step_t> g_steps;
+static std::vector<autoseq_redline_t> g_redlines;
+static uint16_t g_last_flashed_crc = 0;
+static bool g_initialized = false;
+static char g_seq_filename[128] = "sequences/static_fire.seq";
+static char g_io_status[128] = "";
+
+ImVec4 color_for_name(const char *name) {
+  if (strstr(name, "FU") != nullptr || strstr(name, "fu_") != nullptr) {
+    return ImVec4(1.00f, 0.21f, 0.33f, 1.0f); // FU Red
+  }
+  if (strstr(name, "O2") != nullptr || strstr(name, "OX") != nullptr || strstr(name, "ox_") != nullptr) {
+    return ImVec4(0.10f, 1.00f, 1.00f, 1.0f); // O2 Cyan
+  }
+  if (strstr(name, "SPARK") != nullptr) {
+    return ImVec4(1.00f, 0.85f, 0.15f, 1.0f); // Spark Yellow
+  }
+  return ImVec4(0.20f, 1.00f, 0.49f, 1.0f); // N2 Green
+}
+
+void ensure_valve_choices() {
+  if (!g_valve_choices.empty()) {
+    return;
+  }
+  for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
+    const char *n = pid_diagram.valves[i].name ? pid_diagram.valves[i].name : "VALVE";
+    g_valve_choices.push_back({(uint8_t)i, n, color_for_name(n)});
+  }
+  for (int i = 0; i < NUM_GSE_VALVES; i++) {
+    const char *n = gse_diagram.valves[i].name ? gse_diagram.valves[i].name : "GSE_VALVE";
+    std::string lbl = std::string("GSE ") + n;
+    g_valve_choices.push_back({(uint8_t)(18 + i), lbl, color_for_name(n)});
+  }
+}
+
+int find_valve_choice_idx(uint8_t bit) {
+  for (int i = 0; i < (int)g_valve_choices.size(); i++) {
+    if (g_valve_choices[i].bit == bit) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+const char *valve_label_by_bit(uint8_t bit) {
+  int idx = find_valve_choice_idx(bit);
+  return g_valve_choices.empty() ? "VALVE" : g_valve_choices[idx].label.c_str();
+}
+
+int find_fh_channel_idx(const char *name) {
+  for (int i = 0; i < NUM_FH_CHANNELS; i++) {
+    if (strcmp(FlightHistoryChannels[i].name, name) == 0) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+uint16_t compute_editor_crc() {
+  if (g_steps.empty()) {
+    return 0;
+  }
+  std::vector<autoseq_step_t> sorted = g_steps;
+  std::stable_sort(sorted.begin(), sorted.end(),
+                   [](const autoseq_step_t &a, const autoseq_step_t &b) { return a.t_ms < b.t_ms; });
+  std::vector<uint8_t> payload(sorted.size() * sizeof(autoseq_step_t) +
+                               g_redlines.size() * sizeof(autoseq_redline_t));
+  size_t off = 0;
+  memcpy(payload.data() + off, sorted.data(), sorted.size() * sizeof(autoseq_step_t));
+  off += sorted.size() * sizeof(autoseq_step_t);
+  if (!g_redlines.empty()) {
+    memcpy(payload.data() + off, g_redlines.data(), g_redlines.size() * sizeof(autoseq_redline_t));
+  }
+  return autoseq_crc16(payload.data(), payload.size());
+}
+
+autoseq_step_t make_valve_step(float t_s, uint8_t bit, bool open) {
+  autoseq_step_t s = {};
+  s.t_ms = (uint32_t)(t_s * 1000.0f + 0.5f);
+  s.opcode = SEQ_OP_SET_VALVE;
+  s.target = bit;
+  s.param_u8 = open ? 1u : 0u;
+  return s;
+}
+
+autoseq_redline_t make_redline(const char *ch_name, bool leq, float limit, uint16_t persist_ms) {
+  autoseq_redline_t r = {};
+  r.channel_idx = (uint8_t)find_fh_channel_idx(ch_name);
+  r.op = leq ? 1u : 0u;
+  r.persist_ms = persist_ms;
+  r.limit = limit;
+  return r;
+}
+
+bool save_seq_file(const char *path) {
+  FILE *f = fopen(path, "w");
+  if (!f) {
+    return false;
+  }
+  fprintf(f, "# TOAD Autosequence (.seq)\n");
+  fprintf(f, "# S,t_ms,opcode,target,param_u8,val1\n");
+  for (const auto &s : g_steps) {
+    fprintf(f, "S,%u,%u,%u,%u,%.3f\n", s.t_ms, s.opcode, s.target, s.param_u8, s.val1);
+  }
+  fprintf(f, "# R,channel_idx,op,persist_ms,limit\n");
+  for (const auto &r : g_redlines) {
+    fprintf(f, "R,%u,%u,%u,%.3f\n", r.channel_idx, r.op, r.persist_ms, r.limit);
+  }
+  fclose(f);
+  return true;
+}
+
+bool load_seq_file(const char *path) {
+  FILE *f = fopen(path, "r");
+  if (!f) {
+    return false;
+  }
+  std::vector<autoseq_step_t> steps;
+  std::vector<autoseq_redline_t> redlines;
+  char line[256];
+  while (fgets(line, sizeof(line), f)) {
+    if (line[0] == '#' || line[0] == '\n' || line[0] == '\r') {
+      continue;
+    }
+    if (line[0] == 'S' && line[1] == ',') {
+      unsigned t_ms, op, tgt, p8;
+      float v1;
+      if (sscanf(line + 2, "%u,%u,%u,%u,%f", &t_ms, &op, &tgt, &p8, &v1) == 5 &&
+          op <= SEQ_OP_CHECK_COND && steps.size() < AUTOSEQ_MAX_STEPS) {
+        autoseq_step_t s = {};
+        s.t_ms = t_ms;
+        s.opcode = (uint8_t)op;
+        s.target = (uint8_t)tgt;
+        s.param_u8 = (uint8_t)p8;
+        s.val1 = v1;
+        steps.push_back(s);
+      }
+    } else if (line[0] == 'R' && line[1] == ',') {
+      unsigned ch, op, per;
+      float lim;
+      if (sscanf(line + 2, "%u,%u,%u,%f", &ch, &op, &per, &lim) == 4 && redlines.size() < AUTOSEQ_MAX_REDLINES) {
+        autoseq_redline_t r = {};
+        r.channel_idx = (uint8_t)ch;
+        r.op = (uint8_t)op;
+        r.persist_ms = (uint16_t)per;
+        r.limit = lim;
+        redlines.push_back(r);
+      }
+    }
+  }
+  fclose(f);
+  g_steps = steps;
+  g_redlines = redlines;
+  return true;
+}
+
+const char *state_name(uint8_t s) {
+  switch (s) {
+  case SEQ_IDLE:
+    return "IDLE";
+  case SEQ_LOADED:
+    return "LOADED";
+  case SEQ_ARMED:
+    return "ARMED";
+  case SEQ_RUNNING:
+    return "RUNNING";
+  case SEQ_COMPLETE:
+    return "COMPLETE";
+  case SEQ_ABORTING:
+    return "ABORTING";
+  case SEQ_ABORTED:
+    return "ABORTED";
+  default:
+    return "UNKNOWN";
+  }
+}
+
+const char *abort_reason_name(uint8_t r) {
+  switch (r) {
+  case ABORT_OPERATOR:
+    return "OPERATOR";
+  case ABORT_CHECK_FAIL:
+    return "CHECK FAIL";
+  case ABORT_REDLINE:
+    return "REDLINE";
+  default:
+    return "";
+  }
+}
+
+// --- Live Sequence Channel Timeline Plot (Right Half of Autoseq Tab) ---
+struct TimelineChannel {
+  int kind; // 0 = valve (key=bit), 1 = spark, 2 = throttle (key=0 OX / 1 FU)
+  uint8_t key;
+  std::string label;
+  ImVec4 color;
+};
+
+void draw_sequence_timeline(const autoseq_status_t &st) {
+  std::vector<autoseq_step_t> sorted = g_steps;
+  std::stable_sort(sorted.begin(), sorted.end(),
+                   [](const autoseq_step_t &a, const autoseq_step_t &b) { return a.t_ms < b.t_ms; });
+
+  // Discover unique active channels in order of first appearance
+  std::vector<TimelineChannel> chans;
+  auto add_chan = [&](int kind, uint8_t key, const char *lbl) {
+    for (const auto &c : chans) {
+      if (c.kind == kind && c.key == key) {
+        return;
+      }
+    }
+    chans.push_back({kind, key, lbl, color_for_name(lbl)});
+  };
+
+  double t_max = 1.0;
+  for (const auto &s : sorted) {
+    double t_end = (double)s.t_ms * 1e-3;
+    if (t_end > t_max) {
+      t_max = t_end;
+    }
+    if (s.opcode == SEQ_OP_SET_VALVE) {
+      add_chan(0, s.target, valve_label_by_bit(s.target));
+    } else if (s.opcode == SEQ_OP_SET_SPARK) {
+      add_chan(1, 0, "SPARK (IGN)");
+    } else if (s.opcode == SEQ_OP_SET_THROTTLE && s.target < 2) {
+      add_chan(2, s.target, kThrottleNames[s.target]);
+    }
+  }
+  double plot_t_end = t_max + std::max(0.5, t_max * 0.10);
+
+  if (chans.empty()) {
+    ImGui::TextDisabled("Add valve, throttle, or spark steps on the left to preview the sequence timeline.");
+    return;
+  }
+
+  // Top-to-bottom lane order (channel 0 at top)
+  const int n_lanes = (int)chans.size();
+  const double lane_pitch = 1.45;
+  std::vector<double> tick_pos(n_lanes);
+  std::vector<const char *> tick_lbl(n_lanes);
+  for (int i = 0; i < n_lanes; i++) {
+    int lane = (n_lanes - 1) - i;
+    tick_pos[i] = lane * lane_pitch + 0.5;
+    tick_lbl[i] = chans[i].label.c_str();
+  }
+
+  const double y_lo = -0.35;
+  const double y_hi = (n_lanes - 1) * lane_pitch + 1.35;
+
+  if (ImPlot::BeginPlot("##AutoseqTimeline", ImVec2(-1, -1), ImPlotFlags_NoLegend)) {
+    ImPlot::SetupAxis(ImAxis_X1, "Sequence Time T+ (s)");
+    ImPlot::SetupAxis(ImAxis_Y1, nullptr, ImPlotAxisFlags_NoGridLines);
+    ImPlot::SetupAxisLimits(ImAxis_X1, -0.05 * plot_t_end, plot_t_end, ImPlotCond_Always);
+    ImPlot::SetupAxisLimits(ImAxis_Y1, y_lo, y_hi, ImPlotCond_Always);
+    ImPlot::SetupAxisTicks(ImAxis_Y1, tick_pos.data(), n_lanes, tick_lbl.data(), false);
+
+    // Draw each channel's 0..1 step waveform in its own lane
+    for (int i = 0; i < n_lanes; i++) {
+      const TimelineChannel &c = chans[i];
+      double base_y = ((n_lanes - 1) - i) * lane_pitch;
+
+      std::vector<double> xs;
+      std::vector<double> ys;
+      std::vector<double> y0;
+      double cur_val = 0.0;
+      xs.push_back(0.0);
+      ys.push_back(base_y);
+      y0.push_back(base_y);
+
+      for (const auto &s : sorted) {
+        double t = (double)s.t_ms * 1e-3;
+        bool matched = false;
+        double next_val = cur_val;
+        if (c.kind == 0 && s.opcode == SEQ_OP_SET_VALVE && s.target == c.key) {
+          next_val = (s.param_u8 > 0) ? 1.0 : 0.0;
+          matched = true;
+        } else if (c.kind == 1 && s.opcode == SEQ_OP_SET_SPARK) {
+          next_val = (s.param_u8 > 0) ? 1.0 : 0.0;
+          matched = true;
+        } else if (c.kind == 2 && s.opcode == SEQ_OP_SET_THROTTLE && s.target == c.key) {
+          next_val = std::clamp((double)s.val1 / 100.0, 0.0, 1.0);
+          matched = true;
+        }
+        if (matched) {
+          xs.push_back(t);
+          ys.push_back(base_y + cur_val);
+          y0.push_back(base_y);
+          xs.push_back(t);
+          ys.push_back(base_y + next_val);
+          y0.push_back(base_y);
+          cur_val = next_val;
+        }
+      }
+
+      xs.push_back(plot_t_end);
+      ys.push_back(base_y + cur_val);
+      y0.push_back(base_y);
+
+      ImPlotSpec fill_spec;
+      fill_spec.FillColor = c.color;
+      fill_spec.FillAlpha = 0.28f;
+      ImPlot::PlotShaded(c.label.c_str(), xs.data(), ys.data(), y0.data(), (int)xs.size(), fill_spec);
+
+      ImPlotSpec line_spec;
+      line_spec.LineColor = c.color;
+      line_spec.LineWeight = 2.0f;
+      ImPlot::PlotLine(c.label.c_str(), xs.data(), ys.data(), (int)xs.size(), line_spec);
+    }
+
+    // Draw subtle vertical markers for CHECK_COND gates
+    ImPlot::PushPlotClipRect();
+    ImDrawList *pdl = ImPlot::GetPlotDrawList();
+    for (const auto &s : sorted) {
+      if (s.opcode == SEQ_OP_CHECK_COND) {
+        double t = (double)s.t_ms * 1e-3;
+        ImVec2 p_top = ImPlot::PlotToPixels(t, y_hi);
+        ImVec2 p_bot = ImPlot::PlotToPixels(t, y_lo);
+        ImU32 col = IM_COL32(255, 200, 60, 140);
+        pdl->AddLine(p_top, p_bot, col, 1.2f);
+        pdl->AddText(ImVec2(p_top.x + 3.0f, p_top.y + 4.0f), col, "CHK");
+      }
+    }
+
+    // Live red vertical dashed sweep line when RUNNING (or frozen at abort/complete T+)
+    if (st.state == SEQ_RUNNING || st.state == SEQ_ABORTING || st.state == SEQ_ABORTED || st.state == SEQ_COMPLETE) {
+      double t_cur = (double)st.seq_elapsed_s;
+      ImVec2 p_top = ImPlot::PlotToPixels(t_cur, y_hi);
+      ImVec2 p_bot = ImPlot::PlotToPixels(t_cur, y_lo);
+      const float dash = 8.0f;
+      const float gap = 5.0f;
+      ImU32 red_col = IM_COL32(255, 45, 45, 255);
+      for (float y = p_top.y; y < p_bot.y; y += dash + gap) {
+        float y2 = std::min(y + dash, p_bot.y);
+        pdl->AddLine(ImVec2(p_top.x, y), ImVec2(p_top.x, y2), red_col, 2.5f);
+      }
+      char t_lbl[32];
+      snprintf(t_lbl, sizeof(t_lbl), "T+%.2fs", t_cur);
+      pdl->AddText(ImVec2(p_top.x + 5.0f, p_top.y + 18.0f), red_col, t_lbl);
+    }
+    ImPlot::PopPlotClipRect();
+
+    ImPlot::EndPlot();
+  }
+}
+
+} // namespace
+
+void draw_global_autoseq_bar() {
+  const autoseq_status_t &st = get_autoseq_status();
+
+  ImVec4 badge_col(0.55f, 0.55f, 0.55f, 1.0f);
+  if (st.state == SEQ_LOADED) badge_col = ImVec4(0.30f, 0.75f, 1.0f, 1.0f);
+  else if (st.state == SEQ_ARMED) badge_col = ImVec4(1.00f, 0.75f, 0.15f, 1.0f);
+  else if (st.state == SEQ_RUNNING) badge_col = ImVec4(0.20f, 1.00f, 0.45f, 1.0f);
+  else if (st.state == SEQ_COMPLETE) badge_col = ImVec4(0.30f, 0.85f, 0.60f, 1.0f);
+  else if (st.state == SEQ_ABORTING || st.state == SEQ_ABORTED) badge_col = ImVec4(1.00f, 0.25f, 0.25f, 1.0f);
+
+  ImGui::AlignTextToFramePadding();
+  ImGui::TextDisabled("AUTOSEQ:");
+  ImGui::SameLine();
+  ImGui::TextColored(badge_col, "%s", state_name(st.state));
+
+  if (st.state == SEQ_RUNNING) {
+    ImGui::SameLine();
+    ImGui::Text("| T+%.2fs  (Step %u/%u)  [MANUAL LOCKED]", st.seq_elapsed_s,
+                (unsigned)st.current_step + 1u, (unsigned)st.num_steps);
+  } else if (st.state == SEQ_ABORTING) {
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "| ABORTING (%s) +%.2fs  [PURGING -> DEPRESS]",
+                       abort_reason_name(st.abort_reason), st.abort_elapsed_s);
+  } else if (st.state == SEQ_ABORTED) {
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(1.0f, 0.35f, 0.35f, 1.0f), "| ABORTED (%s #%u) - SAFE STATE",
+                       abort_reason_name(st.abort_reason), (unsigned)st.abort_trigger_idx + 1u);
+  } else if (st.state == SEQ_ARMED) {
+    ImGui::SameLine();
+    ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.2f, 1.0f), "| CRC 0x%04X READY", (unsigned)st.loaded_seq_crc);
+  }
+
+  // Always-armed 1-click ABORT button pinned to right edge of top bar
+  float btn_w = 130.0f;
+  float right_x = ImGui::GetWindowWidth() - btn_w - 14.0f;
+  if (right_x > ImGui::GetCursorPosX() + 10.0f) {
+    ImGui::SameLine(right_x);
+  } else {
+    ImGui::SameLine();
+  }
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.78f, 0.10f, 0.10f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.95f, 0.18f, 0.18f, 1.0f));
+  ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.60f, 0.05f, 0.05f, 1.0f));
+  if (ImGui::Button("ABORT", ImVec2(btn_w, 0.0f))) {
+    send_autoseq_ctrl(SEQ_CMD_ABORT, 0);
+  }
+  ImGui::PopStyleColor(3);
+  ImGui::Separator();
+}
+
+void autoseq_panel() {
+  ensure_valve_choices();
+  if (!g_initialized) {
+    load_seq_file(g_seq_filename);
+    g_initialized = true;
+  }
+
+  ImGui::Begin(AUTOSEQ_PANEL);
+
+  const autoseq_status_t &st = get_autoseq_status();
+  bool locked = is_autoseq_locked();
+  uint16_t editor_crc = compute_editor_crc();
+  bool verified = (editor_crc != 0 && st.loaded_seq_crc == editor_crc && st.state != SEQ_IDLE);
+
+  // --- Top Control Bar: .seq File I/O | Flash -> ARM -> RUN -> Reset ---
+  ImGui::SetNextItemWidth(200.0f);
+  ImGui::InputText("##SeqFile", g_seq_filename, sizeof(g_seq_filename));
+  ImGui::SameLine();
+  if (ImGui::Button("Save")) {
+    snprintf(g_io_status, sizeof(g_io_status), save_seq_file(g_seq_filename) ? "Saved" : "Save failed");
+  }
+  ImGui::SameLine();
+  ImGui::BeginDisabled(locked);
+  if (ImGui::Button("Load")) {
+    snprintf(g_io_status, sizeof(g_io_status), load_seq_file(g_seq_filename) ? "Loaded" : "Load failed");
+  }
+  ImGui::SameLine();
+  if (ImGui::Button("Clear")) {
+    g_steps.clear();
+    g_redlines.clear();
+    g_io_status[0] = '\0';
+  }
+  ImGui::EndDisabled();
+
+  ImGui::SameLine();
+  ImGui::TextDisabled("|");
+  ImGui::SameLine();
+
+  // Flash / Upload button
+  ImGui::BeginDisabled(locked || g_steps.empty());
+  if (ImGui::Button("Flash to Vehicle")) {
+    std::stable_sort(g_steps.begin(), g_steps.end(),
+                     [](const autoseq_step_t &a, const autoseq_step_t &b) { return a.t_ms < b.t_ms; });
+    send_autoseq_upload(g_steps.data(), (int)g_steps.size(), g_redlines.data(), (int)g_redlines.size(),
+                        &g_last_flashed_crc);
+  }
+  ImGui::EndDisabled();
+
+  ImGui::SameLine();
+  if (verified) {
+    ImGui::TextColored(ImVec4(0.25f, 1.0f, 0.5f, 1.0f), "Verified (0x%04X)", (unsigned)editor_crc);
+  } else if (g_last_flashed_crc != 0) {
+    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.2f, 1.0f), "Unflashed Edits");
+  } else {
+    ImGui::TextDisabled("Not Flashed");
+  }
+
+  ImGui::SameLine();
+  ImGui::TextDisabled("|");
+  ImGui::SameLine();
+
+  // ARM / Disarm
+  if (st.state == SEQ_ARMED) {
+    if (ImGui::Button("Disarm")) {
+      send_autoseq_ctrl(SEQ_CMD_DISARM, editor_crc);
+    }
+  } else {
+    ImGui::BeginDisabled(!verified || locked);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.65f, 0.45f, 0.05f, 1.0f));
+    if (ImGui::Button("ARM")) {
+      send_autoseq_ctrl(SEQ_CMD_ARM, editor_crc);
+    }
+    ImGui::PopStyleColor();
+    ImGui::EndDisabled();
+  }
+
+  // RUN
+  ImGui::SameLine();
+  ImGui::BeginDisabled(st.state != SEQ_ARMED || !verified);
+  ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.10f, 0.58f, 0.22f, 1.0f));
+  if (ImGui::Button("RUN")) {
+    send_autoseq_ctrl(SEQ_CMD_START, editor_crc);
+  }
+  ImGui::PopStyleColor();
+  ImGui::EndDisabled();
+
+  // Reset
+  ImGui::SameLine();
+  ImGui::BeginDisabled(locked || st.state == SEQ_IDLE || st.state == SEQ_LOADED);
+  if (ImGui::Button("Reset")) {
+    send_autoseq_ctrl(SEQ_CMD_RESET, 0);
+  }
+  ImGui::EndDisabled();
+
+  if (g_io_status[0] != '\0') {
+    ImGui::SameLine();
+    ImGui::TextDisabled("%s", g_io_status);
+  }
+
+  ImGui::Separator();
+
+  // --- Split View: Left Half = Table Editor | Right Half = Live Channel Timeline ---
+  ImVec2 avail = ImGui::GetContentRegionAvail();
+  float left_w = std::max(440.0f, avail.x * 0.52f);
+
+  ImGui::BeginChild("AutoseqLeftEditor", ImVec2(left_w, 0.0f), ImGuiChildFlags_Borders);
+  {
+    ImGui::BeginDisabled(locked);
+
+    // Steps Header
+    ImGui::Text("T+ Sequence Steps (%d/%d)", (int)g_steps.size(), AUTOSEQ_MAX_STEPS);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("+ Add Step") && (int)g_steps.size() < AUTOSEQ_MAX_STEPS) {
+      float next_t = g_steps.empty() ? 0.0f : (float)g_steps.back().t_ms * 1e-3f + 0.5f;
+      g_steps.push_back(make_valve_step(next_t, BV_14, true));
+    }
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Sort by T+")) {
+      std::stable_sort(g_steps.begin(), g_steps.end(),
+                       [](const autoseq_step_t &a, const autoseq_step_t &b) { return a.t_ms < b.t_ms; });
+    }
+
+    static const char *kOpNames[] = {"VALVE", "THROTTLE", "SPARK", "CHECK"};
+    static const char *kCmpNames[] = {">=", "<="};
+
+    float steps_h = std::max(180.0f, avail.y * 0.62f);
+    ImGuiTableFlags tflags = ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
+                             ImGuiTableFlags_SizingStretchProp;
+    if (ImGui::BeginTable("SeqStepsTable", 6, tflags, ImVec2(0.0f, steps_h))) {
+      ImGui::TableSetupScrollFreeze(0, 1);
+      ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 24.0f);
+      ImGui::TableSetupColumn("T+ (s)", ImGuiTableColumnFlags_WidthFixed, 64.0f);
+      ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 108.0f);
+      ImGui::TableSetupColumn("Target / Sensor", ImGuiTableColumnFlags_WidthStretch, 0.95f);
+      ImGui::TableSetupColumn("Value / Op", ImGuiTableColumnFlags_WidthStretch, 1.15f);
+      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 22.0f);
+      ImGui::TableHeadersRow();
+
+      int remove_idx = -1;
+      for (int i = 0; i < (int)g_steps.size(); i++) {
+        autoseq_step_t &s = g_steps[i];
+        ImGui::PushID(i);
+        ImGui::TableNextRow();
+
+        if (st.state == SEQ_RUNNING && i == (int)st.current_step) {
+          ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(30, 120, 50, 130));
+        } else if ((st.state == SEQ_ABORTING || st.state == SEQ_ABORTED) &&
+                   st.abort_reason == ABORT_CHECK_FAIL && i == (int)st.abort_trigger_idx) {
+          ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(160, 30, 30, 150));
+        }
+
+        // Col 0: #
+        ImGui::TableSetColumnIndex(0);
+        ImGui::Text("%d", i + 1);
+
+        // Col 1: T+ (s)
+        ImGui::TableSetColumnIndex(1);
+        float t_s = (float)s.t_ms * 1e-3f;
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::DragFloat("##t", &t_s, 0.05f, 0.0f, 3600.0f, "%.2f")) {
+          s.t_ms = (uint32_t)(std::max(0.0f, t_s) * 1000.0f + 0.5f);
+        }
+
+        // Col 2: Opcode
+        ImGui::TableSetColumnIndex(2);
+        int op = std::clamp((int)s.opcode, 0, 3);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::Combo("##op", &op, kOpNames, 4)) {
+          s.opcode = (uint8_t)op;
+          if (op == SEQ_OP_SET_THROTTLE) {
+            s.target = 0u;
+            s.param_u8 = 0u;
+            s.val1 = 100.0f;
+          } else if (op == SEQ_OP_SET_VALVE) {
+            s.target = BV_14;
+            s.param_u8 = 1u;
+            s.val1 = 0.0f;
+          } else if (op == SEQ_OP_SET_SPARK) {
+            s.target = 0u;
+            s.param_u8 = 1u;
+            s.val1 = 0.0f;
+          } else {
+            s.target = 0u;
+            s.param_u8 = 0u;
+            s.val1 = 100.0f;
+          }
+        }
+
+        // Col 3: Target / Sensor
+        ImGui::TableSetColumnIndex(3);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (s.opcode == SEQ_OP_SET_VALVE) {
+          int v_idx = find_valve_choice_idx(s.target);
+          if (ImGui::BeginCombo("##v", g_valve_choices[v_idx].label.c_str())) {
+            for (int v = 0; v < (int)g_valve_choices.size(); v++) {
+              if (ImGui::Selectable(g_valve_choices[v].label.c_str(), v == v_idx)) {
+                s.target = g_valve_choices[v].bit;
+              }
+            }
+            ImGui::EndCombo();
+          }
+        } else if (s.opcode == SEQ_OP_SET_THROTTLE) {
+          int th = std::clamp((int)s.target, 0, 1);
+          if (ImGui::Combo("##th", &th, kThrottleNames, 2)) {
+            s.target = (uint8_t)th;
+          }
+        } else if (s.opcode == SEQ_OP_SET_SPARK) {
+          ImGui::TextDisabled("DART Spark");
+        } else {
+          int ch = std::clamp((int)s.target, 0, std::max(0, NUM_FH_CHANNELS - 1));
+          const char *cur_lbl = (NUM_FH_CHANNELS > 0) ? FlightHistoryChannels[ch].name : "-";
+          if (ImGui::BeginCombo("##ch", cur_lbl)) {
+            for (int c = 0; c < NUM_FH_CHANNELS; c++) {
+              if (ImGui::Selectable(FlightHistoryChannels[c].name, c == ch)) {
+                s.target = (uint8_t)c;
+              }
+            }
+            ImGui::EndCombo();
+          }
+        }
+
+        // Col 4: Value / Op
+        ImGui::TableSetColumnIndex(4);
+        if (s.opcode == SEQ_OP_SET_VALVE) {
+          bool is_open = (s.param_u8 > 0);
+          if (ImGui::Button(is_open ? "OPEN" : "CLOSE", ImVec2(-FLT_MIN, 0.0f))) {
+            s.param_u8 = is_open ? 0u : 1u;
+          }
+        } else if (s.opcode == SEQ_OP_SET_SPARK) {
+          bool is_on = (s.param_u8 > 0);
+          if (ImGui::Button(is_on ? "ON" : "OFF", ImVec2(-FLT_MIN, 0.0f))) {
+            s.param_u8 = is_on ? 0u : 1u;
+          }
+        } else if (s.opcode == SEQ_OP_SET_THROTTLE) {
+          ImGui::SetNextItemWidth(-FLT_MIN);
+          ImGui::DragFloat("##tpct", &s.val1, 1.0f, 0.0f, 100.0f, "%.0f%%");
+        } else {
+          int cmp = std::clamp((int)s.param_u8, 0, 1);
+          ImGui::SetNextItemWidth(56.0f);
+          if (ImGui::Combo("##cmp", &cmp, kCmpNames, 2)) {
+            s.param_u8 = (uint8_t)cmp;
+          }
+          ImGui::SameLine();
+          ImGui::SetNextItemWidth(-FLT_MIN);
+          ImGui::DragFloat("##thr", &s.val1, 1.0f, -1000.0f, 10000.0f, "%.1f");
+        }
+
+        // Col 5: Delete
+        ImGui::TableSetColumnIndex(5);
+        if (ImGui::SmallButton("x")) {
+          remove_idx = i;
+        }
+
+        ImGui::PopID();
+      }
+      if (remove_idx >= 0) {
+        g_steps.erase(g_steps.begin() + remove_idx);
+      }
+      ImGui::EndTable();
+    }
+
+    ImGui::Spacing();
+
+    // Global Redlines Section
+    ImGui::Text("Global Redlines (%d/%d) -> Auto-Abort", (int)g_redlines.size(), AUTOSEQ_MAX_REDLINES);
+    ImGui::SameLine();
+    if (ImGui::SmallButton("+ Add Redline") && (int)g_redlines.size() < AUTOSEQ_MAX_REDLINES) {
+      g_redlines.push_back(make_redline("PT_FU_03_chamber", false, 320.0f, 50u));
+    }
+
+    if (ImGui::BeginTable("SeqRedlinesTable", 5, tflags, ImVec2(0.0f, 0.0f))) {
+      ImGui::TableSetupScrollFreeze(0, 1);
+      ImGui::TableSetupColumn("Sensor", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+      ImGui::TableSetupColumn("Op", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+      ImGui::TableSetupColumn("Limit", ImGuiTableColumnFlags_WidthFixed, 76.0f);
+      ImGui::TableSetupColumn("Persist", ImGuiTableColumnFlags_WidthFixed, 68.0f);
+      ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 22.0f);
+      ImGui::TableHeadersRow();
+
+      int rm_rl = -1;
+      for (int i = 0; i < (int)g_redlines.size(); i++) {
+        autoseq_redline_t &r = g_redlines[i];
+        ImGui::PushID(1000 + i);
+        ImGui::TableNextRow();
+
+        if ((st.state == SEQ_ABORTING || st.state == SEQ_ABORTED) && st.abort_reason == ABORT_REDLINE &&
+            i == (int)st.abort_trigger_idx) {
+          ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(160, 30, 30, 150));
+        }
+
+        ImGui::TableSetColumnIndex(0);
+        int ch = std::clamp((int)r.channel_idx, 0, std::max(0, NUM_FH_CHANNELS - 1));
+        const char *cur_lbl = (NUM_FH_CHANNELS > 0) ? FlightHistoryChannels[ch].name : "-";
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::BeginCombo("##rch", cur_lbl)) {
+          for (int c = 0; c < NUM_FH_CHANNELS; c++) {
+            if (ImGui::Selectable(FlightHistoryChannels[c].name, c == ch)) {
+              r.channel_idx = (uint8_t)c;
+            }
+          }
+          ImGui::EndCombo();
+        }
+
+        ImGui::TableSetColumnIndex(1);
+        int op = std::clamp((int)r.op, 0, 1);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::Combo("##rop", &op, kCmpNames, 2)) {
+          r.op = (uint8_t)op;
+        }
+
+        ImGui::TableSetColumnIndex(2);
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        ImGui::DragFloat("##rlim", &r.limit, 1.0f, -1000.0f, 10000.0f, "%.1f");
+
+        ImGui::TableSetColumnIndex(3);
+        int per = (int)r.persist_ms;
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::DragInt("##rper", &per, 10, 0, 10000, "%dms")) {
+          r.persist_ms = (uint16_t)std::clamp(per, 0, 10000);
+        }
+
+        ImGui::TableSetColumnIndex(4);
+        if (ImGui::SmallButton("x")) {
+          rm_rl = i;
+        }
+
+        ImGui::PopID();
+      }
+      if (rm_rl >= 0) {
+        g_redlines.erase(g_redlines.begin() + rm_rl);
+      }
+      ImGui::EndTable();
+    }
+
+    ImGui::EndDisabled();
+  }
+  ImGui::EndChild();
+
+  ImGui::SameLine();
+
+  ImGui::BeginChild("AutoseqRightTimeline", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+  {
+    ImGui::Text("Sequence Channel Timeline (0 = Inactive, 1 = Active)");
+    ImGui::Separator();
+    draw_sequence_timeline(st);
+  }
+  ImGui::EndChild();
+
+  ImGui::End();
+}

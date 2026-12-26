@@ -1,0 +1,39 @@
+# TOAD Autosequence (.seq) — Static Fire Template (DART + Main + Post-Burn Purge)
+# Assumes propellant tanks pre-pressurized to ~550 psi.
+# Step format:    S,t_ms,opcode(0=VALVE,1=THROTTLE,2=SPARK,3=CHECK),target,param_u8,val1
+# Redline format: R,channel_idx,op(0=>=,1=<=),persist_ms,limit
+#
+# T+0.00s: Igniter purge (SV-N2-07) + Main ISOs (BV-O2-03, BV-FU-03) OPEN
+S,0,0,6,1,0.000
+S,0,0,13,1,0.000
+S,0,0,15,1,0.000
+# T+0.50s: Close igniter purge, Spark ON, DART GOx (SV-O2-01) OPEN
+S,500,0,6,0,0.000
+S,500,2,0,1,0.000
+S,500,0,7,1,0.000
+# T+0.60s: DART IPA (SV-FU-01) OPEN
+S,600,0,8,1,0.000
+# T+1.00s: Main throttles (BV-O2-04, BV-FU-04) -> 100%
+S,1000,1,0,0,100.000
+S,1000,1,1,0,100.000
+# T+1.50s: Verify PT_FU_03_chamber >= 150 psi, cut Spark + DART valves
+S,1500,3,9,0,150.000
+S,1500,2,0,0,0.000
+S,1500,0,7,0,0.000
+S,1500,0,8,0,0.000
+# T+4.00s: Cut main throttles -> 0%, close Main ISOs at T+4.20s
+S,4000,1,0,0,0.000
+S,4000,1,1,0,0.000
+S,4200,0,13,0,0.000
+S,4200,0,15,0,0.000
+# T+4.30s..6.30s: Post-burn purge (SV-N2-05, SV-N2-06, SV-N2-07)
+S,4300,0,4,1,0.000
+S,4300,0,5,1,0.000
+S,4300,0,6,1,0.000
+S,6300,0,4,0,0.000
+S,6300,0,5,0,0.000
+S,6300,0,6,0,0.000
+# Global Redlines: Pc >= 320 psi (50 ms), LOX/IPA tanks >= 600 psi (100 ms)
+R,9,0,50,320.000
+R,3,0,100,600.000
+R,7,0,100,600.000

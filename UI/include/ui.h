@@ -7,9 +7,12 @@ void render_loop();
 #define FLUIDS_PANEL "Fluids"
 #define FLUIDS_PLOTS_PANEL "Fluids Plots"
 #define GSE_PANEL "GSE"
+#define AUTOSEQ_PANEL "Autoseq"
 #define GNC_PANEL "GNC"
 
 void gnc_panel();
 void fluids_panel();
 void fluids_plots_panel();
 void gse_panel();
+void autoseq_panel();
+void draw_global_autoseq_bar();

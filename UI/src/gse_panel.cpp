@@ -83,7 +83,8 @@ void gse_panel() {
     }
   }
 
-  if (time(NULL) - last_clicked_gse_time > GSE_VALVE_CLICK_TIME_THRESHOLD) {
+  bool locked = is_autoseq_locked();
+  if (locked || time(NULL) - last_clicked_gse_time > GSE_VALVE_CLICK_TIME_THRESHOLD) {
     last_clicked_gse_valve = std::nullopt;
   }
 
@@ -92,13 +93,12 @@ void gse_panel() {
     PID_Valve &valve = gse_diagram.valves[i];
     ImVec2 center = valve.location + diagram_offset;
 
-    bool hovered = MouseInValveHitbox(center, valve.orientation);
+    bool hovered = !locked && canvas_hovered && MouseInValveHitbox(center, valve.orientation);
     if (hovered) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
       if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
         if (last_clicked_gse_valve == (gse_valve_id)i) {
-          valve.state = valve.state == VALVE_CLOSE ? VALVE_OPEN : VALVE_CLOSE;
-          send_valve_command();
+          command_toggle_gse_valve(i);
           last_clicked_gse_valve = std::nullopt;
         } else {
           last_clicked_gse_valve = (gse_valve_id)i;
@@ -202,8 +202,12 @@ void gse_panel() {
   }
   ImGui::PopItemWidth();
 
-  // 6. Pending 2-click confirmation banner
-  if (last_clicked_gse_valve != std::nullopt) {
+  // 6. Pending 2-click confirmation or lockout banner
+  if (locked) {
+    ImGui::SetCursorScreenPos(canvasOrigin + ImVec2(16.0f, canvasSize.y + 4.0f));
+    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.15f, 1.0f),
+                       "AUTOSEQ ACTIVE - Manual GSE valve actuation locked (use ABORT in top bar)");
+  } else if (last_clicked_gse_valve != std::nullopt) {
     gse_valve_id gid = last_clicked_gse_valve.value();
     const char *action_str;
     if (gid == GSE_SV_N2_01) {

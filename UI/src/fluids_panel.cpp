@@ -92,7 +92,8 @@ void fluids_panel() {
     }
   }
 
-  if (time(NULL) - last_clicked_valve_time > VALVE_CLICK_TIME_THRESHOLD) {
+  bool locked = is_autoseq_locked();
+  if (locked || time(NULL) - last_clicked_valve_time > VALVE_CLICK_TIME_THRESHOLD) {
     last_clicked_valve = std::nullopt;
     last_clicked_throttle = -1;
   }
@@ -101,13 +102,12 @@ void fluids_panel() {
     PID_Valve &valve = pid_diagram.valves[i];
     ImVec2 center = valve.location + diagram_offset;
 
-    bool hovered = MouseInValveHitbox(center, valve.orientation);
+    bool hovered = !locked && canvas_hovered && MouseInValveHitbox(center, valve.orientation);
     if (hovered) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
       if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
-        if (last_clicked_valve == i) { // TODO - check if state hasn't changed since we clicked
-          valve.state = valve.state == VALVE_CLOSE ? VALVE_OPEN : VALVE_CLOSE;
-          send_valve_command();
+        if (last_clicked_valve == i) {
+          command_toggle_ec_valve(i);
           last_clicked_valve = std::nullopt;
         } else {
           last_clicked_valve = (valve_id)i;
@@ -131,13 +131,12 @@ void fluids_panel() {
   for (int i = 0; i < 2; i++) {
     PID_ThrottleValve &valve = pid_diagram.throttle_valves[i];
     ImVec2 center = valve.location + diagram_offset;
-    bool hovered = MouseInValveHitbox(center, valve.orientation);
+    bool hovered = !locked && canvas_hovered && MouseInValveHitbox(center, valve.orientation);
     if (hovered) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
       if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragPastThreshold(ImGuiMouseButton_Left)) {
         if (last_clicked_throttle == i) {
-          valve.commanded_open = !valve.commanded_open;
-          send_valve_command();
+          command_toggle_throttle(i);
           last_clicked_throttle = -1;
         } else {
           last_clicked_throttle = i;
@@ -231,7 +230,10 @@ void fluids_panel() {
   dl->PopClipRect();
   ImGui::PopFont();
 
-  if (last_clicked_valve != std::nullopt || last_clicked_throttle >= 0) {
+  if (locked) {
+    ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.15f, 1.0f),
+                       "AUTOSEQ ACTIVE - Manual valve actuation locked (use ABORT in top bar)");
+  } else if (last_clicked_valve != std::nullopt || last_clicked_throttle >= 0) {
     const char *new_state;
     const char *target_name;
     if (last_clicked_valve != std::nullopt) {

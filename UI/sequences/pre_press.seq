@@ -1,0 +1,16 @@
+# TOAD Autosequence (.seq) — Pre-Press Template (550 psi Tanks)
+# Step format:    S,t_ms,opcode(0=VALVE,1=THROTTLE,2=SPARK,3=CHECK),target,param_u8,val1
+# Redline format: R,channel_idx,op(0=>=,1=<=),persist_ms,limit
+#
+# T+0.00s: Close COPV vent (BV-N2-01), LOX vent (BV-O2-01), IPA vent (BV-FU-01)
+S,0,0,9,0,0.000
+S,0,0,11,0,0.000
+S,0,0,14,0,0.000
+# T+0.20s: Open Main N2 Press ISO (BV-N2-02)
+S,200,0,10,1,0.000
+# T+4.00s: Verify LOX & IPA tanks >= 500 psi
+S,4000,3,3,0,500.000
+S,4000,3,7,0,500.000
+# Global Redlines: LOX/IPA tanks >= 600 psi (100 ms)
+R,3,0,100,600.000
+R,7,0,100,600.000
