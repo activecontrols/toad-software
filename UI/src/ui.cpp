@@ -16,11 +16,14 @@ void build_dock_layout(ImGuiID dockspace_id) {
   ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
   ImGui::DockBuilderSetNodeSize(dockspace_id, ImGui::GetMainViewport()->Size);
 
-  ImGui::DockBuilderDockWindow(FSW_AVI_PANEL, dockspace_id);
-  ImGui::DockBuilderDockWindow(FLUIDS_PANEL, dockspace_id);
-  ImGui::DockBuilderDockWindow(FLUIDS_PLOTS_PANEL, dockspace_id);
-  ImGui::DockBuilderDockWindow(GSE_PANEL, dockspace_id);
-  ImGui::DockBuilderDockWindow(GNC_PANEL, dockspace_id);
+  ImGuiID left_dock = dockspace_id;
+  ImGuiID right_dock = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, 1.0f / 3.0f, nullptr, &left_dock);
+
+  ImGui::DockBuilderDockWindow(FSW_AVI_PANEL, left_dock);
+  ImGui::DockBuilderDockWindow(FLUIDS_PANEL, left_dock);
+  ImGui::DockBuilderDockWindow(GSE_PANEL, left_dock);
+  ImGui::DockBuilderDockWindow(GNC_PANEL, left_dock);
+  ImGui::DockBuilderDockWindow(FLUIDS_PLOTS_PANEL, right_dock);
 
   ImGui::DockBuilderFinish(dockspace_id);
 }

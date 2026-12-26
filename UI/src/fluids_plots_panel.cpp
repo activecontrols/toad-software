@@ -5,6 +5,8 @@
 #include "implot.h"
 #include "ui.h"
 #include <algorithm>
+#include <float.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <vector>
@@ -406,10 +408,37 @@ void fluids_plots_panel() {
       snprintf(plot_id_str, sizeof(plot_id_str), "##FluidsImPlot_%d", plot.id);
 
       if (ImPlot::BeginPlot(plot_id_str, ImVec2(-1, -1))) {
-        ImPlotAxisFlags y_flags = plot.auto_y ? ImPlotAxisFlags_AutoFit : ImPlotAxisFlags_None;
         ImPlot::SetupAxis(ImAxis_X1, "Time (s)");
-        ImPlot::SetupAxis(ImAxis_Y1, y_label, y_flags);
+        ImPlot::SetupAxis(ImAxis_Y1, y_label);
         ImPlot::SetupAxisLimits(ImAxis_X1, x_min, 0.0, g_paused ? ImPlotCond_Once : ImPlotCond_Always);
+        if (plot.auto_y && !plot.channels.empty()) {
+          float y_min = FLT_MAX;
+          float y_max = -FLT_MAX;
+          for (int ch_idx : plot.channels) {
+            const float *y_ptr = g_paused ? g_paused_buf[ch_idx] : fh_all(*kChannels[ch_idx].data);
+            for (int k = 0; k < FLIGHT_HISTORY_LENGTH; k++) {
+              float v = y_ptr[k];
+              if (isfinite(v)) {
+                if (v < y_min) {
+                  y_min = v;
+                }
+                if (v > y_max) {
+                  y_max = v;
+                }
+              }
+            }
+          }
+          if (y_min <= y_max) {
+            double span = (double)y_max - (double)y_min;
+            double pad;
+            if (span < 1e-4) {
+              pad = (fabs((double)y_max) > 1.5) ? std::max(1.0, fabs((double)y_max) * 0.05) : 0.1;
+            } else {
+              pad = span * 0.12;
+            }
+            ImPlot::SetupAxisLimits(ImAxis_Y1, (double)y_min - pad, (double)y_max + pad, ImPlotCond_Always);
+          }
+        }
         ImPlot::SetupLegend(ImPlotLocation_NorthWest);
 
         for (int t = 0; t < (int)plot.channels.size(); t++) {

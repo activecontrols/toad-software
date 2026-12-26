@@ -27,3 +27,6 @@ void DrawReadout(ImVec2 center, ImVec2 attach_point, const char *name, const cha
 
 bool MouseInValveHitbox(ImVec2 center, char orientation);
 bool MouseInReadoutHitbox(ImVec2 center);
+
+void SetPIDTransform(ImVec2 origin, float scale);
+void ApplyPIDTransform(ImDrawList *dl, int vtx_start);

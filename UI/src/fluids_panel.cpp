@@ -8,6 +8,7 @@
 #include "ui.h"
 #include "ui_components.h"
 #include "ui_graphics.h"
+#include <algorithm>
 
 #define VALVE_CLICK_TIME_THRESHOLD 5 // seconds
 std::optional<valve_id> last_clicked_valve = std::nullopt;
@@ -22,17 +23,25 @@ void fluids_panel() {
   ImGui::PopFont();
 
   ImVec2 canvasOrigin = ImGui::GetCursorScreenPos();
-  ImVec2 diagram_offset = canvasOrigin + ImVec2(400, 300);
+  ImVec2 avail = ImGui::GetContentRegionAvail();
+  ImVec2 canvasSize(std::max(1.0f, avail.x), std::max(1.0f, avail.y - 26.0f));
+
+  const ImVec2 diag_min(-370.0f, -300.0f);
+  const ImVec2 diag_max(965.0f, 790.0f);
+  const ImVec2 diag_size = diag_max - diag_min;
+  float scale = std::clamp(std::min(canvasSize.x / diag_size.x, canvasSize.y / diag_size.y), 0.25f, 1.0f);
+  ImVec2 draw_origin = canvasOrigin + (canvasSize - diag_size * scale) * 0.5f;
+  ImVec2 diagram_offset = draw_origin - diag_min;
+
   ImDrawList *dl = ImGui::GetWindowDrawList();
-
-  ImVec2 canvasSize = {1700, 1100};
-
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
   // Invisible button to capture input for the whole canvas
   ImGui::InvisibleButton("canvas", canvasSize);
   bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12); // reduce font size for diagram
+  SetPIDTransform(draw_origin, scale);
+  int vtx_start = dl->VtxBuffer.Size;
 
   // draw pipes first so other items end up on top
   for (int i = 0; i < NUMBER_OF_PIPES; i++) {
@@ -219,6 +228,8 @@ void fluids_panel() {
                 fh_now(*psensor.reading), psensor.attach_direction);
   }
 
+  ApplyPIDTransform(dl, vtx_start);
+  SetPIDTransform(ImVec2(0.0f, 0.0f), 1.0f);
   dl->PopClipRect();
   ImGui::PopFont();
 

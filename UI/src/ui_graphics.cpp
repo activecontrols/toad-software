@@ -5,6 +5,23 @@
 #include "stdio.h"
 #include <algorithm>
 
+static ImVec2 g_pid_origin(0.0f, 0.0f);
+static float g_pid_scale = 1.0f;
+
+void SetPIDTransform(ImVec2 origin, float scale) {
+  g_pid_origin = origin;
+  g_pid_scale = (scale > 1e-4f) ? scale : 1.0f;
+}
+
+void ApplyPIDTransform(ImDrawList *dl, int vtx_start) {
+  if (g_pid_scale == 1.0f) {
+    return;
+  }
+  for (int i = vtx_start; i < dl->VtxBuffer.Size; i++) {
+    dl->VtxBuffer[i].pos = g_pid_origin + (dl->VtxBuffer[i].pos - g_pid_origin) * g_pid_scale;
+  }
+}
+
 // TODO - lots of anti-aliasing stuff is wrong I think
 // and should probably review a lot of the graphics API calls to make sure Robert did them right
 
@@ -604,7 +621,7 @@ bool MouseInValveHitbox(ImVec2 center, char orientation) {
     br = center + ImVec2(VALVE_SIZE * 0.5, VALVE_SIZE);
   }
 
-  ImVec2 mouse_pos = ImGui::GetMousePos();
+  ImVec2 mouse_pos = g_pid_origin + (ImGui::GetMousePos() - g_pid_origin) / g_pid_scale;
   return (mouse_pos.x >= tl.x && mouse_pos.x <= br.x && mouse_pos.y >= tl.y && mouse_pos.y <= br.y);
 }
 
@@ -613,7 +630,7 @@ bool MouseInReadoutHitbox(ImVec2 center) {
   ImVec2 rect_tl = center - max_text_size / 2 - ImVec2(5, 5) - ImVec2(max_text_size.x, 0) * 0.35;
   ImVec2 rect_br = center + max_text_size / 2 + ImVec2(5, 5) - ImVec2(max_text_size.x, 0) * 0.35;
 
-  ImVec2 mouse_pos = ImGui::GetMousePos();
+  ImVec2 mouse_pos = g_pid_origin + (ImGui::GetMousePos() - g_pid_origin) / g_pid_scale;
   return (mouse_pos.x >= rect_tl.x && mouse_pos.x <= rect_br.x && mouse_pos.y >= rect_tl.y &&
           mouse_pos.y <= rect_br.y);
 }

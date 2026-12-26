@@ -8,6 +8,7 @@
 #include "ui.h"
 #include "ui_components.h"
 #include "ui_graphics.h"
+#include <algorithm>
 #include <string.h>
 
 #define GSE_VALVE_CLICK_TIME_THRESHOLD 5 // seconds
@@ -22,10 +23,17 @@ void gse_panel() {
   ImGui::PopFont();
 
   ImVec2 canvasOrigin = ImGui::GetCursorScreenPos();
-  ImVec2 diagram_offset = canvasOrigin + ImVec2(360, 280);
-  ImDrawList *dl = ImGui::GetWindowDrawList();
+  ImVec2 avail = ImGui::GetContentRegionAvail();
+  ImVec2 canvasSize(std::max(1.0f, avail.x), std::max(1.0f, avail.y - 26.0f));
 
-  ImVec2 canvasSize = {1400, 900};
+  const ImVec2 diag_min(-300.0f, -255.0f);
+  const ImVec2 diag_max(845.0f, 545.0f);
+  const ImVec2 diag_size = diag_max - diag_min;
+  float scale = std::clamp(std::min(canvasSize.x / diag_size.x, canvasSize.y / diag_size.y), 0.25f, 1.0f);
+  ImVec2 draw_origin = canvasOrigin + (canvasSize - diag_size * scale) * 0.5f;
+  ImVec2 diagram_offset = draw_origin - diag_min;
+
+  ImDrawList *dl = ImGui::GetWindowDrawList();
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
   // Invisible button to capture input for the canvas (allow overlapping widgets like RG-N2-01 input)
@@ -33,6 +41,8 @@ void gse_panel() {
   ImGui::InvisibleButton("gse_canvas", canvasSize);
   bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12);
+  SetPIDTransform(draw_origin, scale);
+  int vtx_start = dl->VtxBuffer.Size;
 
   // 1. Draw pipes first
   for (int i = 0; i < NUMBER_OF_GSE_PIPES; i++) {
@@ -170,12 +180,16 @@ void gse_panel() {
                 fh_now(*psensor.reading), psensor.attach_direction, text_col, unit_col);
   }
 
+  ApplyPIDTransform(dl, vtx_start);
+  SetPIDTransform(ImVec2(0.0f, 0.0f), 1.0f);
   dl->PopClipRect();
   ImGui::PopFont();
 
   // 5. Tunable RG-N2-01 Set Pressure Widget positioned right above RG-N2-01
-  ImGui::SetCursorScreenPos(rg_n2_01_pos + ImVec2(-65.0f, -68.0f));
-  ImGui::PushItemWidth(130.0f);
+  ImVec2 rg_screen = draw_origin + (rg_n2_01_pos - draw_origin) * scale;
+  float reg_w = std::max(95.0f, 130.0f * scale);
+  ImGui::SetCursorScreenPos(rg_screen + ImVec2(-reg_w * 0.5f, -68.0f * scale));
+  ImGui::PushItemWidth(reg_w);
   if (ImGui::InputFloat("##RG_N2_01_Set", &gse_diagram.rg_n2_01_set_psi, 100.0f, 500.0f, "%.0f psi")) {
     if (gse_diagram.rg_n2_01_set_psi < 50.0f) {
       gse_diagram.rg_n2_01_set_psi = 50.0f;
@@ -199,7 +213,7 @@ void gse_panel() {
     } else {
       action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "CLOSE" : "OPEN";
     }
-    ImGui::SetCursorScreenPos(canvasOrigin + ImVec2(100, canvasSize.y - 40));
+    ImGui::SetCursorScreenPos(canvasOrigin + ImVec2(16.0f, canvasSize.y + 4.0f));
     ImGui::Text("Click again to %s %s", action_str, gse_diagram.valves[gid].name);
   }
 
