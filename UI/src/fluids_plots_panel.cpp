@@ -14,63 +14,64 @@
 namespace {
 
 enum class ChannelGroup { VehiclePT, VehicleTC, GSE, ValvesAndFill };
+enum class FluidFamily { FU, O2, N2 };
 
 struct FluidsChannel {
   const char *label;
   const char *unit;
   ChannelGroup group;
+  FluidFamily fluid;
   float (*data)[FLIGHT_HISTORY_LENGTH * 2];
 };
 
 static const FluidsChannel kChannels[] = {
     // Vehicle PTs
-    {"PT-N2-01 (COPV)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_N2_01_tank},
-    {"PT-N2-02 (Reg Out)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_N2_02_reg},
-    {"PT-O2-01 (LOX Tank)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_O2_01_tank},
-    {"PT-FU-01 (IPA Tank)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_FU_01_tank},
-    {"PT-O2-02 (LOX Inj)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_O2_02_inj},
-    {"PT-FU-02 (IPA Inj)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_FU_02_inj},
-    {"PT-FU-03 (Chamber Pc)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_FU_03_chamber},
-    {"PT-FU-04 (Igniter)", "psia", ChannelGroup::VehiclePT, &FlightHistory.ec.pts.PT_FU_04_igniter},
+    {"PT-N2-01 (COPV)", "psia", ChannelGroup::VehiclePT, FluidFamily::N2, &FlightHistory.ec.pts.PT_N2_01_tank},
+    {"PT-N2-02 (Reg Out)", "psia", ChannelGroup::VehiclePT, FluidFamily::N2, &FlightHistory.ec.pts.PT_N2_02_reg},
+    {"PT-O2-01 (LOX Tank)", "psia", ChannelGroup::VehiclePT, FluidFamily::O2, &FlightHistory.ec.pts.PT_O2_01_tank},
+    {"PT-FU-01 (IPA Tank)", "psia", ChannelGroup::VehiclePT, FluidFamily::FU, &FlightHistory.ec.pts.PT_FU_01_tank},
+    {"PT-O2-02 (LOX Inj)", "psia", ChannelGroup::VehiclePT, FluidFamily::O2, &FlightHistory.ec.pts.PT_O2_02_inj},
+    {"PT-FU-02 (IPA Inj)", "psia", ChannelGroup::VehiclePT, FluidFamily::FU, &FlightHistory.ec.pts.PT_FU_02_inj},
+    {"PT-FU-03 (Chamber Pc)", "psia", ChannelGroup::VehiclePT, FluidFamily::FU, &FlightHistory.ec.pts.PT_FU_03_chamber},
+    {"PT-FU-04 (Igniter)", "psia", ChannelGroup::VehiclePT, FluidFamily::FU, &FlightHistory.ec.pts.PT_FU_04_igniter},
     // Vehicle TCs
-    {"TC-N2-01 (COPV)", "K", ChannelGroup::VehicleTC, &FlightHistory.ec.tcs.TC_N2_01_tank},
-    {"TC-O2-01 (LOX Tank)", "K", ChannelGroup::VehicleTC, &FlightHistory.ec.tcs.TC_O2_01_tank},
-    {"TC-O2-02 (LOX Inj)", "K", ChannelGroup::VehicleTC, &FlightHistory.ec.tcs.TC_O2_02_inj},
-    {"TC-FU-01 (IPA Inj)", "K", ChannelGroup::VehicleTC, &FlightHistory.ec.tcs.TC_FU_01_inj},
+    {"TC-N2-01 (COPV)", "K", ChannelGroup::VehicleTC, FluidFamily::N2, &FlightHistory.ec.tcs.TC_N2_01_tank},
+    {"TC-O2-01 (LOX Tank)", "K", ChannelGroup::VehicleTC, FluidFamily::O2, &FlightHistory.ec.tcs.TC_O2_01_tank},
+    {"TC-O2-02 (LOX Inj)", "K", ChannelGroup::VehicleTC, FluidFamily::O2, &FlightHistory.ec.tcs.TC_O2_02_inj},
+    {"TC-FU-01 (IPA Inj)", "K", ChannelGroup::VehicleTC, FluidFamily::FU, &FlightHistory.ec.tcs.TC_FU_01_inj},
     // GSE PTs & TCs
-    {"GSE PG-N2-01 (K-Bottles)", "psia", ChannelGroup::GSE, &FlightHistory.gse.pts.GSE_PT_N2_KBottles},
-    {"GSE PT-N2-01 (Reg Line)", "psia", ChannelGroup::GSE, &FlightHistory.gse.pts.GSE_PT_N2_01},
-    {"GSE PG-N2-03 (Service)", "psia", ChannelGroup::GSE, &FlightHistory.gse.pts.GSE_PT_N2_Service},
-    {"GSE PT-O2-01 (LOX Supply)", "psia", ChannelGroup::GSE, &FlightHistory.gse.pts.GSE_PT_O2_01},
-    {"GSE TC-O2-01 (LOX Supply)", "K", ChannelGroup::GSE, &FlightHistory.gse.tcs.GSE_TC_O2_01},
-    {"GSE PT-DEWAR (LOX Dewar)", "psia", ChannelGroup::GSE, &FlightHistory.gse.pts.GSE_PT_O2_Dewar},
-    {"GSE N2 Fill Line", "psia", ChannelGroup::GSE, &FlightHistory.gse.pts.GSE_PT_N2_FillLine},
-    {"GSE LOX Fill Line", "psia", ChannelGroup::GSE, &FlightHistory.gse.pts.GSE_PT_O2_FillLine},
+    {"GSE PG-N2-01 (K-Bottles)", "psia", ChannelGroup::GSE, FluidFamily::N2, &FlightHistory.gse.pts.GSE_PT_N2_KBottles},
+    {"GSE PT-N2-01 (Reg Line)", "psia", ChannelGroup::GSE, FluidFamily::N2, &FlightHistory.gse.pts.GSE_PT_N2_01},
+    {"GSE PG-N2-03 (Service)", "psia", ChannelGroup::GSE, FluidFamily::N2, &FlightHistory.gse.pts.GSE_PT_N2_Service},
+    {"GSE PT-O2-01 (LOX Supply)", "psia", ChannelGroup::GSE, FluidFamily::O2, &FlightHistory.gse.pts.GSE_PT_O2_01},
+    {"GSE TC-O2-01 (LOX Supply)", "K", ChannelGroup::GSE, FluidFamily::O2, &FlightHistory.gse.tcs.GSE_TC_O2_01},
+    {"GSE PT-DEWAR (LOX Dewar)", "psia", ChannelGroup::GSE, FluidFamily::O2, &FlightHistory.gse.pts.GSE_PT_O2_Dewar},
+    {"GSE N2 Fill Line", "psia", ChannelGroup::GSE, FluidFamily::N2, &FlightHistory.gse.pts.GSE_PT_N2_FillLine},
+    {"GSE LOX Fill Line", "psia", ChannelGroup::GSE, FluidFamily::O2, &FlightHistory.gse.pts.GSE_PT_O2_FillLine},
     // Valves & Fill Levels
-    {"BV-O2-04 (LOX Throttle)", "deg", ChannelGroup::ValvesAndFill, &FlightHistory.ec.ox_valve_angle},
-    {"BV-FU-04 (IPA Throttle)", "deg", ChannelGroup::ValvesAndFill, &FlightHistory.ec.fu_valve_angle},
-    {"LOX Tank Fill", "frac", ChannelGroup::ValvesAndFill, &FlightHistory.ec.ox_fill_level},
-    {"IPA Tank Fill", "frac", ChannelGroup::ValvesAndFill, &FlightHistory.ec.fu_fill_level},
-    {"N2 COPV Fill", "frac", ChannelGroup::ValvesAndFill, &FlightHistory.ec.n2_fill_level},
-    {"GSE K-Bottle Fill", "frac", ChannelGroup::ValvesAndFill, &FlightHistory.gse.n2_kbottle_fill},
-    {"GSE LOX Dewar Fill", "frac", ChannelGroup::ValvesAndFill, &FlightHistory.gse.lox_dewar_fill},
-    {"GSE RG-N2-01 Setpoint", "psia", ChannelGroup::ValvesAndFill, &FlightHistory.gse.rg_n2_01_set_psi},
+    {"BV-O2-04 (LOX Throttle)", "deg", ChannelGroup::ValvesAndFill, FluidFamily::O2, &FlightHistory.ec.ox_valve_angle},
+    {"BV-FU-04 (IPA Throttle)", "deg", ChannelGroup::ValvesAndFill, FluidFamily::FU, &FlightHistory.ec.fu_valve_angle},
+    {"LOX Tank Fill", "frac", ChannelGroup::ValvesAndFill, FluidFamily::O2, &FlightHistory.ec.ox_fill_level},
+    {"IPA Tank Fill", "frac", ChannelGroup::ValvesAndFill, FluidFamily::FU, &FlightHistory.ec.fu_fill_level},
+    {"N2 COPV Fill", "frac", ChannelGroup::ValvesAndFill, FluidFamily::N2, &FlightHistory.ec.n2_fill_level},
+    {"GSE K-Bottle Fill", "frac", ChannelGroup::ValvesAndFill, FluidFamily::N2, &FlightHistory.gse.n2_kbottle_fill},
+    {"GSE LOX Dewar Fill", "frac", ChannelGroup::ValvesAndFill, FluidFamily::O2, &FlightHistory.gse.lox_dewar_fill},
+    {"GSE RG-N2-01 Setpoint", "psia", ChannelGroup::ValvesAndFill, FluidFamily::N2, &FlightHistory.gse.rg_n2_01_set_psi},
 };
 
 static constexpr int kNumChannels = (int)(sizeof(kChannels) / sizeof(kChannels[0]));
+static constexpr int kMaxTracesPerPlot = 3;
 static constexpr double kSampleDtSec = 0.05; // 20 Hz telemetry -> 50 s across 1000 samples
 
-static const ImVec4 kTracePalette[] = {
-    {0.20f, 0.85f, 1.00f, 1.0f}, // Cyan
-    {1.00f, 0.55f, 0.15f, 1.0f}, // Orange
-    {0.30f, 1.00f, 0.45f, 1.0f}, // Green
-    {1.00f, 0.30f, 0.45f, 1.0f}, // Coral
-    {0.80f, 0.50f, 1.00f, 1.0f}, // Violet
-    {1.00f, 0.90f, 0.25f, 1.0f}, // Yellow
-    {0.45f, 0.70f, 1.00f, 1.0f}, // Sky
-    {1.00f, 0.50f, 0.85f, 1.0f}, // Magenta
+// 3 maximally separated shades per fluid family (index 0 matches P&ID color)
+static const ImVec4 kFluidPalettes[3][3] = {
+    // FU: P&ID Red (#FF3654), Orange (#FF8C00), Magenta-Pink (#FF46BE)
+    {{1.00f, 0.21f, 0.33f, 1.0f}, {1.00f, 0.55f, 0.00f, 1.0f}, {1.00f, 0.27f, 0.75f, 1.0f}},
+    // O2: P&ID Cyan (#19FFFF), Royal Blue (#2B65FF), Blue-Violet (#825AFF)
+    {{0.10f, 1.00f, 1.00f, 1.0f}, {0.17f, 0.40f, 1.00f, 1.0f}, {0.51f, 0.35f, 1.00f, 1.0f}},
+    // N2: P&ID Green (#32FF7D), Lime-Yellow (#D4FF00), Forest Green (#148F4B)
+    {{0.20f, 1.00f, 0.49f, 1.0f}, {0.83f, 1.00f, 0.00f, 1.0f}, {0.08f, 0.56f, 0.29f, 1.0f}},
 };
-static constexpr int kPaletteSize = (int)(sizeof(kTracePalette) / sizeof(kTracePalette[0]));
 
 struct FluidsPlot {
   int id;
@@ -83,8 +84,6 @@ static std::vector<FluidsPlot> g_plots;
 static int g_next_plot_id = 1;
 static int g_last_active_plot_id = -1;
 static bool g_needs_retile = false;
-static bool g_paused = false;
-static float g_paused_buf[kNumChannels][FLIGHT_HISTORY_LENGTH];
 
 int find_channel_by_ptr(float (*data)[FLIGHT_HISTORY_LENGTH * 2]) {
   for (int i = 0; i < kNumChannels; i++) {
@@ -104,9 +103,15 @@ int find_channel_by_label(const char *label) {
   return -1;
 }
 
-ImVec4 get_trace_color(int plot_idx, int trace_idx) {
-  int idx = (plot_idx * 3 + trace_idx) % kPaletteSize;
-  return kTracePalette[idx];
+ImVec4 get_trace_color(const FluidsPlot &plot, int trace_idx) {
+  FluidFamily fam = kChannels[plot.channels[trace_idx]].fluid;
+  int same_fam_count = 0;
+  for (int i = 0; i < trace_idx; i++) {
+    if (kChannels[plot.channels[i]].fluid == fam) {
+      same_fam_count++;
+    }
+  }
+  return kFluidPalettes[(int)fam][same_fam_count % kMaxTracesPerPlot];
 }
 
 void format_plot_window_name(const FluidsPlot &plot, char *buf, size_t buf_sz) {
@@ -156,12 +161,6 @@ void clear_all_plots() {
   g_plots.clear();
   g_last_active_plot_id = -1;
   g_needs_retile = false;
-}
-
-void snapshot_paused_buffers() {
-  for (int i = 0; i < kNumChannels; i++) {
-    memcpy(g_paused_buf[i], fh_all(*kChannels[i].data), FLIGHT_HISTORY_LENGTH * sizeof(float));
-  }
 }
 
 void build_fluids_plots_dock_layout(ImGuiID dockspace_id, ImVec2 size) {
@@ -264,7 +263,9 @@ void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 
     }
     auto it = std::find(target->channels.begin(), target->channels.end(), ch_idx);
     if (it == target->channels.end()) {
-      target->channels.push_back(ch_idx);
+      if ((int)target->channels.size() < kMaxTracesPerPlot) {
+        target->channels.push_back(ch_idx);
+      }
     } else if (target->channels.size() > 1) {
       target->channels.erase(it);
     }
@@ -290,7 +291,7 @@ void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 
 void fluids_plots_panel() {
   ImGui::Begin(FLUIDS_PLOTS_PANEL);
 
-  // Toolbar: + Add Plot | Presets | Tile | Pause | Clear All
+  // Toolbar: + Add Plot | Presets | Tile | Clear All
   if (ImGui::Button("+ Add Plot")) {
     ImGui::OpenPopup("AddPlotMenu");
   }
@@ -338,14 +339,6 @@ void fluids_plots_panel() {
   }
 
   ImGui::SameLine();
-  if (ImGui::Button(g_paused ? "Resume" : "Pause")) {
-    if (!g_paused) {
-      snapshot_paused_buffers();
-    }
-    g_paused = !g_paused;
-  }
-
-  ImGui::SameLine();
   if (ImGui::Button("Clear All")) {
     clear_all_plots();
   }
@@ -355,13 +348,6 @@ void fluids_plots_panel() {
   ImVec2 dock_avail = ImGui::GetContentRegionAvail();
   ImGuiID dockspace_id = ImGui::GetID("FluidsPlots_Dockspace");
   ImGui::DockSpace(dockspace_id, ImVec2(0, 0), ImGuiDockNodeFlags_None);
-
-  if (g_plots.empty()) {
-    ImGui::SetCursorPos(ImVec2(24, 72));
-    ImGui::TextDisabled("No plots open. Click '+ Add Plot', pick a preset, or double-click any PT/TC on the Fluids or GSE P&ID.");
-    ImGui::SetCursorPos(ImVec2(24, 94));
-    ImGui::TextDisabled("Tip: Shift + double-click a P&ID readout to overlay it on the active plot. Drag this tab side-by-side with Fluids/GSE.");
-  }
 
   if (g_needs_retile && dock_avail.x > 10.0f && dock_avail.y > 10.0f) {
     build_fluids_plots_dock_layout(dockspace_id, dock_avail);
@@ -393,7 +379,9 @@ void fluids_plots_panel() {
         if (draw_channel_menu_items(&ch, &plot.channels)) {
           auto it = std::find(plot.channels.begin(), plot.channels.end(), ch);
           if (it == plot.channels.end()) {
-            plot.channels.push_back(ch);
+            if ((int)plot.channels.size() < kMaxTracesPerPlot) {
+              plot.channels.push_back(ch);
+            }
           } else if (plot.channels.size() > 1) {
             plot.channels.erase(it);
           }
@@ -410,12 +398,12 @@ void fluids_plots_panel() {
       if (ImPlot::BeginPlot(plot_id_str, ImVec2(-1, -1))) {
         ImPlot::SetupAxis(ImAxis_X1, "Time (s)");
         ImPlot::SetupAxis(ImAxis_Y1, y_label);
-        ImPlot::SetupAxisLimits(ImAxis_X1, x_min, 0.0, g_paused ? ImPlotCond_Once : ImPlotCond_Always);
+        ImPlot::SetupAxisLimits(ImAxis_X1, x_min, 0.0, ImPlotCond_Always);
         if (plot.auto_y && !plot.channels.empty()) {
           float y_min = FLT_MAX;
           float y_max = -FLT_MAX;
           for (int ch_idx : plot.channels) {
-            const float *y_ptr = g_paused ? g_paused_buf[ch_idx] : fh_all(*kChannels[ch_idx].data);
+            const float *y_ptr = fh_all(*kChannels[ch_idx].data);
             for (int k = 0; k < FLIGHT_HISTORY_LENGTH; k++) {
               float v = y_ptr[k];
               if (isfinite(v)) {
@@ -443,9 +431,10 @@ void fluids_plots_panel() {
 
         for (int t = 0; t < (int)plot.channels.size(); t++) {
           int ch_idx = plot.channels[t];
-          const float *y_ptr = g_paused ? g_paused_buf[ch_idx] : fh_all(*kChannels[ch_idx].data);
+          const float *y_ptr = fh_all(*kChannels[ch_idx].data);
           ImPlotSpec spec;
-          spec.LineColor = get_trace_color(p, t);
+          spec.LineColor = get_trace_color(plot, t);
+          spec.LineWeight = 2.0f;
           ImPlot::PlotLine(kChannels[ch_idx].label, y_ptr, FLIGHT_HISTORY_LENGTH, kSampleDtSec, x_min, spec);
         }
         ImPlot::EndPlot();

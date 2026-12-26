@@ -7,19 +7,36 @@
 
 static ImVec2 g_pid_origin(0.0f, 0.0f);
 static float g_pid_scale = 1.0f;
+static int g_pid_vtx_start = 0;
+static int g_pid_cmd_start = 0;
+static ImVec4 g_pid_clip_rect(0.0f, 0.0f, 0.0f, 0.0f);
 
-void SetPIDTransform(ImVec2 origin, float scale) {
+void BeginPIDTransform(ImDrawList *dl, ImVec2 origin, float scale) {
   g_pid_origin = origin;
   g_pid_scale = (scale > 1e-4f) ? scale : 1.0f;
+  ImVec2 cmin = dl->GetClipRectMin();
+  ImVec2 cmax = dl->GetClipRectMax();
+  g_pid_clip_rect = ImVec4(cmin.x, cmin.y, cmax.x, cmax.y);
+  // Lift clip rect while emitting unscaled vertices so AddText does not CPU-cull labels before scaling
+  dl->PushClipRect(ImVec2(-1e6f, -1e6f), ImVec2(1e6f, 1e6f), false);
+  g_pid_cmd_start = (dl->CmdBuffer.Size > 0) ? (dl->CmdBuffer.Size - 1) : 0;
+  g_pid_vtx_start = dl->VtxBuffer.Size;
 }
 
-void ApplyPIDTransform(ImDrawList *dl, int vtx_start) {
-  if (g_pid_scale == 1.0f) {
-    return;
+void EndPIDTransform(ImDrawList *dl) {
+  if (g_pid_scale != 1.0f) {
+    for (int i = g_pid_vtx_start; i < dl->VtxBuffer.Size; i++) {
+      dl->VtxBuffer[i].pos = g_pid_origin + (dl->VtxBuffer[i].pos - g_pid_origin) * g_pid_scale;
+    }
   }
-  for (int i = vtx_start; i < dl->VtxBuffer.Size; i++) {
-    dl->VtxBuffer[i].pos = g_pid_origin + (dl->VtxBuffer[i].pos - g_pid_origin) * g_pid_scale;
+  for (int c = g_pid_cmd_start; c < dl->CmdBuffer.Size; c++) {
+    if (dl->CmdBuffer[c].ClipRect.x < -1e5f) {
+      dl->CmdBuffer[c].ClipRect = g_pid_clip_rect;
+    }
   }
+  dl->PopClipRect();
+  g_pid_origin = ImVec2(0.0f, 0.0f);
+  g_pid_scale = 1.0f;
 }
 
 // TODO - lots of anti-aliasing stuff is wrong I think

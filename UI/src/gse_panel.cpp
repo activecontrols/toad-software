@@ -41,8 +41,7 @@ void gse_panel() {
   ImGui::InvisibleButton("gse_canvas", canvasSize);
   bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12);
-  SetPIDTransform(draw_origin, scale);
-  int vtx_start = dl->VtxBuffer.Size;
+  BeginPIDTransform(dl, draw_origin, scale);
 
   // 1. Draw pipes first
   for (int i = 0; i < NUMBER_OF_GSE_PIPES; i++) {
@@ -180,8 +179,7 @@ void gse_panel() {
                 fh_now(*psensor.reading), psensor.attach_direction, text_col, unit_col);
   }
 
-  ApplyPIDTransform(dl, vtx_start);
-  SetPIDTransform(ImVec2(0.0f, 0.0f), 1.0f);
+  EndPIDTransform(dl);
   dl->PopClipRect();
   ImGui::PopFont();
 

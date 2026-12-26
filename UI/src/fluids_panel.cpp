@@ -40,8 +40,7 @@ void fluids_panel() {
   ImGui::InvisibleButton("canvas", canvasSize);
   bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12); // reduce font size for diagram
-  SetPIDTransform(draw_origin, scale);
-  int vtx_start = dl->VtxBuffer.Size;
+  BeginPIDTransform(dl, draw_origin, scale);
 
   // draw pipes first so other items end up on top
   for (int i = 0; i < NUMBER_OF_PIPES; i++) {
@@ -228,8 +227,7 @@ void fluids_panel() {
                 fh_now(*psensor.reading), psensor.attach_direction);
   }
 
-  ApplyPIDTransform(dl, vtx_start);
-  SetPIDTransform(ImVec2(0.0f, 0.0f), 1.0f);
+  EndPIDTransform(dl);
   dl->PopClipRect();
   ImGui::PopFont();
 
