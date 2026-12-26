@@ -12,20 +12,8 @@
 namespace {
 
 enum class ChannelGroup { VehiclePT, VehicleTC, GSE, ValvesAndFill };
-enum class FluidFamily { FU, O2, N2 };
 
-static constexpr int kMaxTracesPerPlot = 3;
 static constexpr double kSampleDtSec = 0.05; // 20 Hz telemetry -> 50 s across 1000 samples
-
-// 3 maximally separated shades per fluid family (index 0 matches P&ID color)
-static const ImVec4 kFluidPalettes[3][3] = {
-    // FU: P&ID Red (#FF3654), Orange (#FF8C00), Magenta-Pink (#FF46BE)
-    {{1.00f, 0.21f, 0.33f, 1.0f}, {1.00f, 0.55f, 0.00f, 1.0f}, {1.00f, 0.27f, 0.75f, 1.0f}},
-    // O2: P&ID Cyan (#19FFFF), Royal Blue (#2B65FF), Blue-Violet (#825AFF)
-    {{0.10f, 1.00f, 1.00f, 1.0f}, {0.17f, 0.40f, 1.00f, 1.0f}, {0.51f, 0.35f, 1.00f, 1.0f}},
-    // N2: P&ID Green (#32FF7D), Lime-Yellow (#D4FF00), Forest Green (#148F4B)
-    {{0.20f, 1.00f, 0.49f, 1.0f}, {0.83f, 1.00f, 0.00f, 1.0f}, {0.08f, 0.56f, 0.29f, 1.0f}},
-};
 
 ChannelGroup channel_group(const char *name) {
   if (strncmp(name, "GSE_", 4) == 0) return ChannelGroup::GSE;
@@ -40,12 +28,6 @@ const char *channel_unit(const char *name) {
   if (strstr(name, "angle") != nullptr) return "deg";
   if (strstr(name, "fill") != nullptr) return "frac";
   return "";
-}
-
-FluidFamily channel_fluid(const char *name) {
-  if (strstr(name, "FU") != nullptr || strstr(name, "fu_") != nullptr) return FluidFamily::FU;
-  if (strstr(name, "O2") != nullptr || strstr(name, "ox_") != nullptr || strstr(name, "lox_") != nullptr) return FluidFamily::O2;
-  return FluidFamily::N2;
 }
 
 struct FluidsPlot {
@@ -76,17 +58,6 @@ int find_channel_by_label(const char *label) {
     }
   }
   return -1;
-}
-
-ImVec4 get_trace_color(const FluidsPlot &plot, int trace_idx) {
-  FluidFamily fam = channel_fluid(FlightHistoryChannels[plot.channels[trace_idx]].name);
-  int same_fam_count = 0;
-  for (int i = 0; i < trace_idx; i++) {
-    if (channel_fluid(FlightHistoryChannels[plot.channels[i]].name) == fam) {
-      same_fam_count++;
-    }
-  }
-  return kFluidPalettes[(int)fam][same_fam_count % kMaxTracesPerPlot];
 }
 
 void format_plot_window_name(const FluidsPlot &plot, char *buf, size_t buf_sz) {
@@ -239,9 +210,7 @@ void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 
     }
     auto it = std::find(target->channels.begin(), target->channels.end(), ch_idx);
     if (it == target->channels.end()) {
-      if ((int)target->channels.size() < kMaxTracesPerPlot) {
-        target->channels.push_back(ch_idx);
-      }
+      target->channels.push_back(ch_idx);
     } else if (target->channels.size() > 1) {
       target->channels.erase(it);
     }
@@ -355,9 +324,7 @@ void fluids_plots_panel() {
         if (draw_channel_menu_items(&ch, &plot.channels)) {
           auto it = std::find(plot.channels.begin(), plot.channels.end(), ch);
           if (it == plot.channels.end()) {
-            if ((int)plot.channels.size() < kMaxTracesPerPlot) {
-              plot.channels.push_back(ch);
-            }
+            plot.channels.push_back(ch);
           } else if (plot.channels.size() > 1) {
             plot.channels.erase(it);
           }
@@ -409,7 +376,6 @@ void fluids_plots_panel() {
           int ch_idx = plot.channels[t];
           const float *y_ptr = fh_all(*FlightHistoryChannels[ch_idx].data);
           ImPlotSpec spec;
-          spec.LineColor = get_trace_color(plot, t);
           spec.LineWeight = 2.0f;
           ImPlot::PlotLine(FlightHistoryChannels[ch_idx].name, y_ptr, FLIGHT_HISTORY_LENGTH, kSampleDtSec, x_min, spec);
         }

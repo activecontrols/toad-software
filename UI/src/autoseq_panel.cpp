@@ -16,10 +16,7 @@ namespace {
 struct ValveChoice {
   uint8_t bit;
   std::string label;
-  ImVec4 color;
 };
-
-static const char *kThrottleNames[2] = {"BV-O2-04 (OX)", "BV-FU-04 (FU)"};
 
 static std::vector<ValveChoice> g_valve_choices;
 static std::vector<autoseq_step_t> g_steps;
@@ -29,17 +26,11 @@ static bool g_initialized = false;
 static char g_seq_filename[128] = "sequences/static_fire.seq";
 static char g_io_status[128] = "";
 
-ImVec4 color_for_name(const char *name) {
-  if (strstr(name, "FU") != nullptr || strstr(name, "fu_") != nullptr) {
-    return ImVec4(1.00f, 0.21f, 0.33f, 1.0f); // FU Red
+const char *throttle_label(int idx) {
+  if (idx >= 0 && idx < 2 && pid_diagram.throttle_valves[idx].name != nullptr) {
+    return pid_diagram.throttle_valves[idx].name;
   }
-  if (strstr(name, "O2") != nullptr || strstr(name, "OX") != nullptr || strstr(name, "ox_") != nullptr) {
-    return ImVec4(0.10f, 1.00f, 1.00f, 1.0f); // O2 Cyan
-  }
-  if (strstr(name, "SPARK") != nullptr) {
-    return ImVec4(1.00f, 0.85f, 0.15f, 1.0f); // Spark Yellow
-  }
-  return ImVec4(0.20f, 1.00f, 0.49f, 1.0f); // N2 Green
+  return idx == 0 ? "THROTTLE_0" : "THROTTLE_1";
 }
 
 void ensure_valve_choices() {
@@ -48,12 +39,12 @@ void ensure_valve_choices() {
   }
   for (int i = 0; i < NUM_SV_BV_VALVES; i++) {
     const char *n = pid_diagram.valves[i].name ? pid_diagram.valves[i].name : "VALVE";
-    g_valve_choices.push_back({(uint8_t)i, n, color_for_name(n)});
+    g_valve_choices.push_back({(uint8_t)i, n});
   }
   for (int i = 0; i < NUM_GSE_VALVES; i++) {
     const char *n = gse_diagram.valves[i].name ? gse_diagram.valves[i].name : "GSE_VALVE";
     std::string lbl = std::string("GSE ") + n;
-    g_valve_choices.push_back({(uint8_t)(18 + i), lbl, color_for_name(n)});
+    g_valve_choices.push_back({(uint8_t)(18 + i), lbl});
   }
 }
 
@@ -69,15 +60,6 @@ int find_valve_choice_idx(uint8_t bit) {
 const char *valve_label_by_bit(uint8_t bit) {
   int idx = find_valve_choice_idx(bit);
   return g_valve_choices.empty() ? "VALVE" : g_valve_choices[idx].label.c_str();
-}
-
-int find_fh_channel_idx(const char *name) {
-  for (int i = 0; i < NUM_FH_CHANNELS; i++) {
-    if (strcmp(FlightHistoryChannels[i].name, name) == 0) {
-      return i;
-    }
-  }
-  return 0;
 }
 
 uint16_t compute_editor_crc() {
@@ -105,15 +87,6 @@ autoseq_step_t make_valve_step(float t_s, uint8_t bit, bool open) {
   s.target = bit;
   s.param_u8 = open ? 1u : 0u;
   return s;
-}
-
-autoseq_redline_t make_redline(const char *ch_name, bool leq, float limit, uint16_t persist_ms) {
-  autoseq_redline_t r = {};
-  r.channel_idx = (uint8_t)find_fh_channel_idx(ch_name);
-  r.op = leq ? 1u : 0u;
-  r.persist_ms = persist_ms;
-  r.limit = limit;
-  return r;
 }
 
 bool save_seq_file(const char *path) {
@@ -214,10 +187,9 @@ const char *abort_reason_name(uint8_t r) {
 
 // --- Live Sequence Channel Timeline Plot (Right Half of Autoseq Tab) ---
 struct TimelineChannel {
-  int kind; // 0 = valve (key=bit), 1 = spark, 2 = throttle (key=0 OX / 1 FU)
+  int kind; // 0 = valve (key=bit), 1 = spark, 2 = throttle (key=0/1)
   uint8_t key;
   std::string label;
-  ImVec4 color;
 };
 
 void draw_sequence_timeline(const autoseq_status_t &st) {
@@ -233,7 +205,7 @@ void draw_sequence_timeline(const autoseq_status_t &st) {
         return;
       }
     }
-    chans.push_back({kind, key, lbl, color_for_name(lbl)});
+    chans.push_back({kind, key, lbl});
   };
 
   double t_max = 1.0;
@@ -247,7 +219,7 @@ void draw_sequence_timeline(const autoseq_status_t &st) {
     } else if (s.opcode == SEQ_OP_SET_SPARK) {
       add_chan(1, 0, "SPARK (IGN)");
     } else if (s.opcode == SEQ_OP_SET_THROTTLE && s.target < 2) {
-      add_chan(2, s.target, kThrottleNames[s.target]);
+      add_chan(2, s.target, throttle_label(s.target));
     }
   }
   double plot_t_end = t_max + std::max(0.5, t_max * 0.10);
@@ -320,13 +292,14 @@ void draw_sequence_timeline(const autoseq_status_t &st) {
       ys.push_back(base_y + cur_val);
       y0.push_back(base_y);
 
+      ImVec4 chan_col = ImPlot::GetColormapColor(i);
       ImPlotSpec fill_spec;
-      fill_spec.FillColor = c.color;
+      fill_spec.FillColor = chan_col;
       fill_spec.FillAlpha = 0.28f;
       ImPlot::PlotShaded(c.label.c_str(), xs.data(), ys.data(), y0.data(), (int)xs.size(), fill_spec);
 
       ImPlotSpec line_spec;
-      line_spec.LineColor = c.color;
+      line_spec.LineColor = chan_col;
       line_spec.LineWeight = 2.0f;
       ImPlot::PlotLine(c.label.c_str(), xs.data(), ys.data(), (int)xs.size(), line_spec);
     }
@@ -533,7 +506,8 @@ void autoseq_panel() {
     ImGui::SameLine();
     if (ImGui::SmallButton("+ Add Step") && (int)g_steps.size() < AUTOSEQ_MAX_STEPS) {
       float next_t = g_steps.empty() ? 0.0f : (float)g_steps.back().t_ms * 1e-3f + 0.5f;
-      g_steps.push_back(make_valve_step(next_t, BV_14, true));
+      uint8_t default_bit = g_valve_choices.empty() ? 0u : g_valve_choices[0].bit;
+      g_steps.push_back(make_valve_step(next_t, default_bit, true));
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Sort by T+")) {
@@ -593,7 +567,7 @@ void autoseq_panel() {
             s.param_u8 = 0u;
             s.val1 = 100.0f;
           } else if (op == SEQ_OP_SET_VALVE) {
-            s.target = BV_14;
+            s.target = g_valve_choices.empty() ? 0u : g_valve_choices[0].bit;
             s.param_u8 = 1u;
             s.val1 = 0.0f;
           } else if (op == SEQ_OP_SET_SPARK) {
@@ -622,7 +596,8 @@ void autoseq_panel() {
           }
         } else if (s.opcode == SEQ_OP_SET_THROTTLE) {
           int th = std::clamp((int)s.target, 0, 1);
-          if (ImGui::Combo("##th", &th, kThrottleNames, 2)) {
+          const char *th_names[2] = {throttle_label(0), throttle_label(1)};
+          if (ImGui::Combo("##th", &th, th_names, 2)) {
             s.target = (uint8_t)th;
           }
         } else if (s.opcode == SEQ_OP_SET_SPARK) {
@@ -686,7 +661,12 @@ void autoseq_panel() {
     ImGui::Text("Global Redlines (%d/%d) -> Auto-Abort", (int)g_redlines.size(), AUTOSEQ_MAX_REDLINES);
     ImGui::SameLine();
     if (ImGui::SmallButton("+ Add Redline") && (int)g_redlines.size() < AUTOSEQ_MAX_REDLINES) {
-      g_redlines.push_back(make_redline("PT_FU_03_chamber", false, 320.0f, 50u));
+      autoseq_redline_t r = {};
+      r.channel_idx = 0u;
+      r.op = 0u;
+      r.persist_ms = 50u;
+      r.limit = 500.0f;
+      g_redlines.push_back(r);
     }
 
     if (ImGui::BeginTable("SeqRedlinesTable", 5, tflags, ImVec2(0.0f, 0.0f))) {
