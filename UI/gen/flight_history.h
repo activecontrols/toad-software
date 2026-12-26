@@ -143,6 +143,14 @@ extern int write_pos;
 #define fh_all(x) (&((x)[read_start_pos]))
 
 void init_fh();
+
+struct fh_channel_t {
+  const char *name;
+  float (*data)[FLIGHT_HISTORY_LENGTH * 2];
+};
+
+extern const fh_channel_t FlightHistoryChannels[];
+extern const int NUM_FH_CHANNELS;
 void commit_packet(gnc_telemetry_t packet);
 void commit_packet(ec_telemetry_t packet);
 void commit_packet(gse_telemetry_t packet);

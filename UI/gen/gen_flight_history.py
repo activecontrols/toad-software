@@ -2,7 +2,7 @@ import sys
 
 #TODO - include comments
 
-def parse_file(fname: str, structs: dict[str, dict[str, str]]):
+def parse_file(fname: str, structs: dict[str, dict[str, str]], defines: dict[str, str]):
     with open(fname) as f:
         telemetry_lines = f.readlines()
     
@@ -12,6 +12,12 @@ def parse_file(fname: str, structs: dict[str, dict[str, str]]):
     for line in telemetry_lines:
         line = line.split('//')[0].strip().removesuffix(';')
         if line:
+            if line.startswith('#define '):
+                parts = line.split()
+                if len(parts) == 3 and '(' not in parts[1]:
+                    defines[parts[1]] = parts[2]
+                continue
+
             if 'struct' in line:
                 if '{}' in line: # ignore empty structs
                     continue
@@ -65,6 +71,18 @@ def gen_expansion(packet_name: str, prefix: str, var_type: str, structs: dict[st
     return out
 
 
+def gen_channel_entries(packet_name: str, prefix: str, var_type: str, structs: dict[str, dict[str, str]], defines: dict[str, str]):
+    out = ""
+    if var_type in structs:
+        for var_name, new_type in structs[var_type].items():
+            out += gen_channel_entries(packet_name, f"{prefix}.{var_name}", new_type, structs, defines)
+    elif var_type == 'float':
+        canonical = defines.get(prefix.rsplit('.', 1)[-1], prefix.rsplit('.', 1)[-1])
+        if 'unused' not in canonical.lower():
+            out += f'  {{"{canonical}", &FlightHistory.{packet_name}{prefix}}},\n'
+    return out
+
+
 flight_data_h_start = """
 #pragma once
 
@@ -94,6 +112,14 @@ extern int write_pos;
 #define fh_all(x) (&((x)[read_start_pos]))
 
 void init_fh();
+
+struct fh_channel_t {
+  const char *name;
+  float (*data)[FLIGHT_HISTORY_LENGTH * 2];
+};
+
+extern const fh_channel_t FlightHistoryChannels[];
+extern const int NUM_FH_CHANNELS;
 """
 
 flight_data_cpp_start = """
@@ -131,8 +157,9 @@ def main():
     output_cpp_fname = 'UI/gen/flight_history.cpp'
 
     structs: dict[str, dict[str, str]] = {}
+    defines: dict[str, str] = {}
     for fname in parse_fnames:
-        parse_file(fname, structs)
+        parse_file(fname, structs, defines)
 
 
     structs[output_struct] = telemetry_structs
@@ -159,6 +186,11 @@ def main():
             f.write(f"  commit_packet(frame.{struct_name});\n")
         f.write(f"}};\n")
         f.write(flight_data_cpp_end)
+        f.write("\nconst fh_channel_t FlightHistoryChannels[] = {\n")
+        for struct_name in ('ec', 'gse'):
+            f.write(gen_channel_entries(struct_name, "", telemetry_structs[struct_name], structs, defines))
+        f.write("};\n")
+        f.write("const int NUM_FH_CHANNELS = (int)(sizeof(FlightHistoryChannels) / sizeof(FlightHistoryChannels[0]));\n")
 
 if __name__ == '__main__':
     main()

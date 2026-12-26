@@ -205,3 +205,39 @@ void update_fh_pos() {
   read_start_pos = write_pos;
   read_end_pos = read_start_pos + FLIGHT_HISTORY_LENGTH - 1;
 }
+
+const fh_channel_t FlightHistoryChannels[] = {
+  {"PT_N2_01_tank", &FlightHistory.ec.pts.PT_1},
+  {"PT_N2_02_reg", &FlightHistory.ec.pts.PT_2},
+  {"PT_N2_03_service", &FlightHistory.ec.pts.PT_3},
+  {"PT_O2_01_tank", &FlightHistory.ec.pts.PT_4},
+  {"PT_O2_02_inj", &FlightHistory.ec.pts.PT_5},
+  {"PT_O2_03_venturi_upstream", &FlightHistory.ec.pts.PT_6},
+  {"PT_O2_04_venturi_throat", &FlightHistory.ec.pts.PT_7},
+  {"PT_FU_01_tank", &FlightHistory.ec.pts.PT_8},
+  {"PT_FU_02_inj", &FlightHistory.ec.pts.PT_9},
+  {"PT_FU_03_chamber", &FlightHistory.ec.pts.PT_10},
+  {"PT_FU_04_igniter", &FlightHistory.ec.pts.PT_11},
+  {"PT_FU_05_venturi_upstream", &FlightHistory.ec.pts.PT_12},
+  {"TC_N2_01_tank", &FlightHistory.ec.tcs.TC_1},
+  {"TC_O2_01_tank", &FlightHistory.ec.tcs.TC_2},
+  {"TC_FU_01_inj", &FlightHistory.ec.tcs.TC_3},
+  {"TC_O2_02_inj", &FlightHistory.ec.tcs.TC_4},
+  {"ox_valve_angle", &FlightHistory.ec.ox_valve_angle},
+  {"fu_valve_angle", &FlightHistory.ec.fu_valve_angle},
+  {"ox_fill_level", &FlightHistory.ec.ox_fill_level},
+  {"fu_fill_level", &FlightHistory.ec.fu_fill_level},
+  {"n2_fill_level", &FlightHistory.ec.n2_fill_level},
+  {"GSE_PT_N2_01", &FlightHistory.gse.pts.GSE_PT_N2_01},
+  {"GSE_PT_O2_01", &FlightHistory.gse.pts.GSE_PT_O2_01},
+  {"GSE_PT_N2_KBottles", &FlightHistory.gse.pts.GSE_PT_N2_KBottles},
+  {"GSE_PT_N2_Service", &FlightHistory.gse.pts.GSE_PT_N2_Service},
+  {"GSE_PT_O2_Dewar", &FlightHistory.gse.pts.GSE_PT_O2_Dewar},
+  {"GSE_PT_N2_FillLine", &FlightHistory.gse.pts.GSE_PT_N2_FillLine},
+  {"GSE_PT_O2_FillLine", &FlightHistory.gse.pts.GSE_PT_O2_FillLine},
+  {"GSE_TC_O2_01", &FlightHistory.gse.tcs.GSE_TC_O2_01},
+  {"n2_kbottle_fill", &FlightHistory.gse.n2_kbottle_fill},
+  {"lox_dewar_fill", &FlightHistory.gse.lox_dewar_fill},
+  {"rg_n2_01_set_psi", &FlightHistory.gse.rg_n2_01_set_psi},
+};
+const int NUM_FH_CHANNELS = (int)(sizeof(FlightHistoryChannels) / sizeof(FlightHistoryChannels[0]));
