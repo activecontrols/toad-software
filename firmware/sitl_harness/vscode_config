@@ -1,13 +1,38 @@
 {
-            "name": "SITL",
-            "includePath": [
-                "${workspaceFolder}/**",
-                "${workspaceFolder}/../firmware/lib/hardware_mapping",
-                "${workspaceFolder}/../firmware/lib/telemetry"
-            ],
-            "defines": [],
-            "compilerPath": "g++",
-            "cStandard": "c17",
-            "cppStandard": "c++20",
-            "intelliSenseMode": "windows-gcc-x64"
-        }
+  "name": "SITL",
+  "includePath": [
+    "${workspaceFolder}/sitl_harness",
+    "${workspaceFolder}/sitl_harness/arduino_mock"
+  ],
+  "defines": [],
+  "compilerPath": "g++",
+  "cStandard": "c17",
+  "cppStandard": "c++20",
+  "intelliSenseMode": "windows-gcc-x64"
+}
+
+{
+  "name": "SITL",
+  "type": "cppdbg",
+  "request": "launch",
+  "program": "${workspaceFolder}/sitl.exe",
+  "args": [],
+  "stopAtEntry": false,
+  "cwd": "${fileDirname}",
+  "environment": [],
+  "externalConsole": false,
+  "MIMode": "gdb",
+  "miDebuggerPath": "gdb",
+  "setupCommands": [
+    {
+      "description": "Enable pretty-printing for gdb",
+      "text": "-enable-pretty-printing",
+      "ignoreFailures": true
+    },
+    {
+      "description": "Set Disassembly Flavor to Intel",
+      "text": "-gdb-set disassembly-flavor intel",
+      "ignoreFailures": true
+    }
+  ]
+},

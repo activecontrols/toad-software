@@ -1,5 +1,6 @@
 #include "Arduino.h"
 
+// TODO SITL - implement all of these!
 unsigned long millis(void) {
   return 0;
 }
