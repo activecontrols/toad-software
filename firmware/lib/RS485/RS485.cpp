@@ -1,6 +1,5 @@
 #include "RS485.h"
 #include "CommsSerial.h"
-#include "PeripheralPins.h"
 #include "ec_pins.h"
 #include "pinmap.h"
 
@@ -48,6 +47,7 @@ void RS485Bus::end() {
 // then re-enable the peripheral
 
 void RS485Bus::configureRS485() {
+#ifndef SITL_EXCLUDE
   UART_HandleTypeDef *h = getHandle();
 
   __HAL_UART_DISABLE(h);                              // Clear UE so that DEM/DEP/DEAT/DEDT/BRR are writable
@@ -64,6 +64,7 @@ void RS485Bus::configureRS485() {
   MODIFY_REG(h->Instance->CR1, (USART_CR1_DEDT | USART_CR1_DEAT), de_times);
 
   __HAL_UART_ENABLE(h);
+#endif
 }
 
 // Mux DE with the same call the core uses for RX/TX/RTS. RTS and DE share one AF on
@@ -72,10 +73,12 @@ void RS485Bus::configureRS485() {
 // first-match: if this pin's DE function is on an _ALTx entry, fail loudly here rather
 // than mux the wrong AF.
 bool RS485Bus::configureDE() {
+#ifndef SITL_EXCLUDE
   const PinName pn = digitalPinToPinName(de_);
   if (pinmap_peripheral(pn, PinMap_UART_RTS) != (void *)getHandle()->Instance)
     return false;
   pinmap_pinout(pn, PinMap_UART_RTS);
+#endif
   return true;
 }
 
@@ -95,6 +98,7 @@ bool RS485Bus::setBaud(uint32_t baud) {
 // has left the shift register. TC alone can read 1 for a few cycles at a ring-buffer
 // wrap, before the TX-complete ISR queues the next chunk.
 bool RS485Bus::waitTxComplete(uint32_t timeout_us) {
+#ifndef SITL_EXCLUDE
   UART_HandleTypeDef *h = getHandle();
   const uint32_t start = micros();
 
@@ -102,6 +106,7 @@ bool RS485Bus::waitTxComplete(uint32_t timeout_us) {
     if (micros() - start >= timeout_us)
       return false;
   }
+#endif
   return true;
 }
 

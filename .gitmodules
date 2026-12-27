@@ -7,3 +7,6 @@
 [submodule "UI/implot3d"]
 	path = UI/implot3d
 	url = https://github.com/brenocq/implot3d
+[submodule "firmware/sitl_harness/arduino_mock/api"]
+	path = firmware/sitl_harness/arduino_mock/api
+	url = https://github.com/stm32duino/ArduinoCore-API
