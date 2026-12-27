@@ -216,7 +216,8 @@ void fluids_panel() {
     ImVec2 readout_pos = psensor.location + diagram_offset;
     if (canvas_hovered && MouseInReadoutHitbox(readout_pos)) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-      ImGui::SetTooltip("%s: 2x plot | Shift+2x overlay | Ctrl+2x overlay & pop-out", psensor.name);
+      ImGui::SetTooltip("%s: 2x plot | Shift+2x overlay | Ctrl+2x pop-out | Ctrl+Shift+2x overlay & pop-out",
+                        psensor.name);
       if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         fluids_plots_on_readout_double_click(psensor.reading, ImGui::GetIO().KeyShift, ImGui::GetIO().KeyCtrl);
       }

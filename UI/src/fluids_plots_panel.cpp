@@ -233,9 +233,22 @@ void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 
     return;
   }
 
-  if (pop_out) {
-    // Ctrl+double-click: append to last active docked plot (or create one), pop it out to a new window,
-    // and promote the most recent remaining docked plot as the new last active plot.
+  if (pop_out && !overlay_mode) {
+    // Ctrl+double-click: pop out just this sensor in its own standalone OS window
+    FluidsPlot p;
+    p.id = g_next_plot_id++;
+    p.channels.push_back(ch_idx);
+    p.auto_y = true;
+    p.open = true;
+    p.is_docked = false;
+    p.pending_undock = true;
+    g_plots.push_back(p);
+    return;
+  }
+
+  if (pop_out && overlay_mode) {
+    // Ctrl+Shift+double-click: append to last active docked plot (or create one), pop it out to a
+    // standalone OS window, and promote the most recent remaining docked plot as the new last active plot.
     FluidsPlot *target = find_last_active_docked_plot();
     if (target == nullptr) {
       add_plot_for_channel(ch_idx);
@@ -286,69 +299,72 @@ void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 
 }
 
 void fluids_plots_panel() {
-  begin_dockable_panel(FLUIDS_PLOTS_PANEL, true);
-
-  // Toolbar: + Add Plot | Presets | Tile | Clear All
-  if (ImGui::Button("+ Add Plot")) {
-    ImGui::OpenPopup("AddPlotMenu");
-  }
-  if (ImGui::BeginPopup("AddPlotMenu")) {
-    int ch = -1;
-    if (draw_channel_menu_items(&ch)) {
-      add_plot_for_channel(ch);
-    }
-    ImGui::EndPopup();
-  }
-
-  ImGui::SameLine();
-  ImGui::TextDisabled("|");
-  ImGui::SameLine();
-  ImGui::TextDisabled("Presets:");
-
-  ImGui::SameLine();
-  if (ImGui::Button("N2 Fill")) {
-    clear_all_plots();
-    add_plot_with_channels({"PT_N2_01_tank", "GSE_PT_N2_01"});
-    add_plot_with_channels({"TC_N2_01_tank"});
-  }
-
-  ImGui::SameLine();
-  if (ImGui::Button("LOX Fill")) {
-    clear_all_plots();
-    add_plot_with_channels({"PT_O2_01_tank", "GSE_PT_O2_01"});
-    add_plot_with_channels({"TC_O2_01_tank", "GSE_TC_O2_01"});
-    add_plot_with_channels({"ox_fill_level"});
-  }
-
-  ImGui::SameLine();
-  if (ImGui::Button("Hot-Fire")) {
-    clear_all_plots();
-    add_plot_with_channels({"PT_O2_01_tank", "PT_FU_01_tank", "PT_N2_02_reg"});
-    add_plot_with_channels({"PT_O2_02_inj", "PT_FU_02_inj", "PT_FU_03_chamber"});
-    add_plot_with_channels({"ox_valve_angle", "fu_valve_angle"});
-  }
-
-  ImGui::SameLine();
-  ImGui::TextDisabled("|");
-  ImGui::SameLine();
-  if (ImGui::Button("Tile")) {
-    g_needs_retile = true;
-  }
-
-  ImGui::SameLine();
-  if (ImGui::Button("Clear All")) {
-    clear_all_plots();
-  }
-
-  ImGui::Separator();
-
-  ImVec2 dock_avail = ImGui::GetContentRegionAvail();
+  bool panel_visible = begin_dockable_panel(FLUIDS_PLOTS_PANEL, true);
   ImGuiID dockspace_id = ImGui::GetID("FluidsPlots_Dockspace");
-  ImGui::DockSpace(dockspace_id, ImVec2(0, 0), ImGuiDockNodeFlags_None);
 
-  if (g_needs_retile && dock_avail.x > 10.0f && dock_avail.y > 10.0f) {
-    build_fluids_plots_dock_layout(dockspace_id, dock_avail);
-    g_needs_retile = false;
+  if (panel_visible) {
+    // Toolbar: + Add Plot | Presets | Tile | Clear All
+    if (ImGui::Button("+ Add Plot")) {
+      ImGui::OpenPopup("AddPlotMenu");
+    }
+    if (ImGui::BeginPopup("AddPlotMenu")) {
+      int ch = -1;
+      if (draw_channel_menu_items(&ch)) {
+        add_plot_for_channel(ch);
+      }
+      ImGui::EndPopup();
+    }
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("|");
+    ImGui::SameLine();
+    ImGui::TextDisabled("Presets:");
+
+    ImGui::SameLine();
+    if (ImGui::Button("N2 Fill")) {
+      clear_all_plots();
+      add_plot_with_channels({"PT_N2_01_tank", "GSE_PT_N2_01"});
+      add_plot_with_channels({"TC_N2_01_tank"});
+    }
+
+    ImGui::SameLine();
+    if (ImGui::Button("LOX Fill")) {
+      clear_all_plots();
+      add_plot_with_channels({"PT_O2_01_tank", "GSE_PT_O2_01"});
+      add_plot_with_channels({"TC_O2_01_tank", "GSE_TC_O2_01"});
+      add_plot_with_channels({"ox_fill_level"});
+    }
+
+    ImGui::SameLine();
+    if (ImGui::Button("Hot-Fire")) {
+      clear_all_plots();
+      add_plot_with_channels({"PT_O2_01_tank", "PT_FU_01_tank", "PT_N2_02_reg"});
+      add_plot_with_channels({"PT_O2_02_inj", "PT_FU_02_inj", "PT_FU_03_chamber"});
+      add_plot_with_channels({"ox_valve_angle", "fu_valve_angle"});
+    }
+
+    ImGui::SameLine();
+    ImGui::TextDisabled("|");
+    ImGui::SameLine();
+    if (ImGui::Button("Tile")) {
+      g_needs_retile = true;
+    }
+
+    ImGui::SameLine();
+    if (ImGui::Button("Clear All")) {
+      clear_all_plots();
+    }
+
+    ImGui::Separator();
+
+    ImVec2 dock_avail = ImGui::GetContentRegionAvail();
+    if (g_needs_retile && dock_avail.x > 10.0f && dock_avail.y > 10.0f) {
+      build_fluids_plots_dock_layout(dockspace_id, dock_avail);
+      g_needs_retile = false;
+    }
+    ImGui::DockSpace(dockspace_id, ImVec2(0, 0), ImGuiDockNodeFlags_None);
+  } else {
+    ImGui::DockSpace(dockspace_id, ImVec2(0, 0), ImGuiDockNodeFlags_KeepAliveOnly);
   }
 
   // Render each dockable plot window
@@ -359,6 +375,10 @@ void fluids_plots_panel() {
 
   for (int p = 0; p < (int)g_plots.size(); p++) {
     FluidsPlot &plot = g_plots[p];
+    // Keep docked plots tucked inside Fluids Plots while its tab is hidden in the background
+    if (!panel_visible && plot.is_docked && !plot.pending_undock) {
+      continue;
+    }
     format_plot_window_name(plot, win_name, sizeof(win_name));
 
     if (plot.pending_undock || !plot.is_docked) {
