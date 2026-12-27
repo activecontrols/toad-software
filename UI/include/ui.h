@@ -16,3 +16,4 @@ void fluids_plots_panel();
 void gse_panel();
 void autoseq_panel();
 void draw_global_autoseq_bar();
+bool begin_dockable_panel(const char *name, bool right_pane = false);

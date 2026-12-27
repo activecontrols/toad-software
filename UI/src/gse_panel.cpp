@@ -11,12 +11,12 @@
 #include <algorithm>
 #include <string.h>
 
-#define GSE_VALVE_CLICK_TIME_THRESHOLD 5 // seconds
+static constexpr double kGseValveDoubleClickSec = 0.45;
 static std::optional<gse_valve_id> last_clicked_gse_valve = std::nullopt;
-static time_t last_clicked_gse_time = 0;
+static double last_clicked_gse_time = -10.0;
 
 void gse_panel() {
-  ImGui::Begin(GSE_PANEL);
+  begin_dockable_panel(GSE_PANEL);
 
   ImGui::PushFont(NULL, 24);
   ImGui::SeparatorText("LILYPAD GSE Control");
@@ -84,7 +84,7 @@ void gse_panel() {
   }
 
   bool locked = is_autoseq_locked();
-  if (locked || time(NULL) - last_clicked_gse_time > GSE_VALVE_CLICK_TIME_THRESHOLD) {
+  if (locked || (ImGui::GetTime() - last_clicked_gse_time) > kGseValveDoubleClickSec) {
     last_clicked_gse_valve = std::nullopt;
   }
 
@@ -102,7 +102,7 @@ void gse_panel() {
           last_clicked_gse_valve = std::nullopt;
         } else {
           last_clicked_gse_valve = (gse_valve_id)i;
-          last_clicked_gse_time = time(NULL);
+          last_clicked_gse_time = ImGui::GetTime();
         }
       }
     }
@@ -169,9 +169,9 @@ void gse_panel() {
     ImVec2 readout_pos = psensor.location + diagram_offset;
     if (canvas_hovered && MouseInReadoutHitbox(readout_pos)) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-      ImGui::SetTooltip("%s: Double-click to plot (Shift+double-click to overlay)", psensor.name);
+      ImGui::SetTooltip("%s: 2x plot | Shift+2x overlay | Ctrl+2x overlay & pop-out", psensor.name);
       if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-        fluids_plots_on_readout_double_click(psensor.reading, ImGui::GetIO().KeyShift);
+        fluids_plots_on_readout_double_click(psensor.reading, ImGui::GetIO().KeyShift, ImGui::GetIO().KeyCtrl);
       }
     }
 

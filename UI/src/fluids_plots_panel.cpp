@@ -35,12 +35,34 @@ struct FluidsPlot {
   std::vector<int> channels;
   bool auto_y;
   bool open;
+  bool is_docked;
+  bool pending_undock;
 };
 
 static std::vector<FluidsPlot> g_plots;
 static int g_next_plot_id = 1;
 static int g_last_active_plot_id = -1;
+static int g_undock_stagger = 0;
 static bool g_needs_retile = false;
+
+FluidsPlot *find_last_active_docked_plot() {
+  for (auto &p : g_plots) {
+    if (p.id == g_last_active_plot_id && p.is_docked && !p.pending_undock) {
+      return &p;
+    }
+  }
+  for (int i = (int)g_plots.size() - 1; i >= 0; i--) {
+    if (g_plots[i].is_docked && !g_plots[i].pending_undock) {
+      return &g_plots[i];
+    }
+  }
+  return nullptr;
+}
+
+void refresh_last_active_docked_plot() {
+  FluidsPlot *p = find_last_active_docked_plot();
+  g_last_active_plot_id = (p != nullptr) ? p->id : -1;
+}
 
 int find_channel_by_ptr(float (*data)[FLIGHT_HISTORY_LENGTH * 2]) {
   for (int i = 0; i < NUM_FH_CHANNELS; i++) {
@@ -76,6 +98,8 @@ void add_plot_with_channels(std::initializer_list<const char *> labels) {
   p.id = g_next_plot_id++;
   p.auto_y = true;
   p.open = true;
+  p.is_docked = true;
+  p.pending_undock = false;
   for (const char *lbl : labels) {
     int ch = find_channel_by_label(lbl);
     if (ch >= 0) {
@@ -98,6 +122,8 @@ void add_plot_for_channel(int ch_idx) {
   p.channels.push_back(ch_idx);
   p.auto_y = true;
   p.open = true;
+  p.is_docked = true;
+  p.pending_undock = false;
   g_plots.push_back(p);
   g_last_active_plot_id = p.id;
   g_needs_retile = true;
@@ -114,7 +140,14 @@ void build_fluids_plots_dock_layout(ImGuiID dockspace_id, ImVec2 size) {
   ImGui::DockBuilderAddNode(dockspace_id, ImGuiDockNodeFlags_DockSpace);
   ImGui::DockBuilderSetNodeSize(dockspace_id, size);
 
-  int n = (int)g_plots.size();
+  std::vector<int> docked_indices;
+  for (int i = 0; i < (int)g_plots.size(); i++) {
+    if (g_plots[i].is_docked && !g_plots[i].pending_undock) {
+      docked_indices.push_back(i);
+    }
+  }
+
+  int n = (int)docked_indices.size();
   if (n <= 0) {
     ImGui::DockBuilderFinish(dockspace_id);
     return;
@@ -140,15 +173,15 @@ void build_fluids_plots_dock_layout(ImGuiID dockspace_id, ImVec2 size) {
       ImGuiID left_id = row_ids[r];
       ImGuiID right_id = ImGui::DockBuilderSplitNode(row_ids[r], ImGuiDir_Right, 0.5f, nullptr, &left_id);
 
-      format_plot_window_name(g_plots[idx], win_name, sizeof(win_name));
+      format_plot_window_name(g_plots[docked_indices[idx]], win_name, sizeof(win_name));
       ImGui::DockBuilderDockWindow(win_name, left_id);
       idx++;
 
-      format_plot_window_name(g_plots[idx], win_name, sizeof(win_name));
+      format_plot_window_name(g_plots[docked_indices[idx]], win_name, sizeof(win_name));
       ImGui::DockBuilderDockWindow(win_name, right_id);
       idx++;
     } else {
-      format_plot_window_name(g_plots[idx], win_name, sizeof(win_name));
+      format_plot_window_name(g_plots[docked_indices[idx]], win_name, sizeof(win_name));
       ImGui::DockBuilderDockWindow(win_name, row_ids[r]);
       idx++;
     }
@@ -193,20 +226,35 @@ bool draw_channel_menu_items(int *selected_ch, const std::vector<int> *active_li
 
 } // namespace
 
-void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 2], bool overlay_mode) {
+void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 2], bool overlay_mode,
+                                          bool pop_out) {
   int ch_idx = find_channel_by_ptr(data);
   if (ch_idx < 0) {
     return;
   }
 
-  if (overlay_mode && !g_plots.empty()) {
-    // Append (or toggle off) on the last active plot
-    FluidsPlot *target = &g_plots.back();
-    for (auto &p : g_plots) {
-      if (p.id == g_last_active_plot_id) {
-        target = &p;
-        break;
-      }
+  if (pop_out) {
+    // Ctrl+double-click: append to last active docked plot (or create one), pop it out to a new window,
+    // and promote the most recent remaining docked plot as the new last active plot.
+    FluidsPlot *target = find_last_active_docked_plot();
+    if (target == nullptr) {
+      add_plot_for_channel(ch_idx);
+      target = &g_plots.back();
+    } else if (std::find(target->channels.begin(), target->channels.end(), ch_idx) == target->channels.end()) {
+      target->channels.push_back(ch_idx);
+    }
+    target->pending_undock = true;
+    target->is_docked = false;
+    g_needs_retile = true;
+    refresh_last_active_docked_plot();
+    return;
+  }
+
+  if (overlay_mode) {
+    FluidsPlot *target = find_last_active_docked_plot();
+    if (target == nullptr) {
+      add_plot_for_channel(ch_idx);
+      return;
     }
     auto it = std::find(target->channels.begin(), target->channels.end(), ch_idx);
     if (it == target->channels.end()) {
@@ -217,14 +265,18 @@ void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 
     return;
   }
 
-  // Normal double-click: if already plotted, toggle it off; otherwise open a new plot
+  // Normal double-click: if already plotted in a docked plot, toggle it off; otherwise open a new docked plot
   for (auto p_it = g_plots.begin(); p_it != g_plots.end(); ++p_it) {
+    if (!p_it->is_docked || p_it->pending_undock) {
+      continue;
+    }
     auto c_it = std::find(p_it->channels.begin(), p_it->channels.end(), ch_idx);
     if (c_it != p_it->channels.end()) {
       p_it->channels.erase(c_it);
       if (p_it->channels.empty()) {
         g_plots.erase(p_it);
         g_needs_retile = !g_plots.empty();
+        refresh_last_active_docked_plot();
       }
       return;
     }
@@ -234,7 +286,7 @@ void fluids_plots_on_readout_double_click(float (*data)[FLIGHT_HISTORY_LENGTH * 
 }
 
 void fluids_plots_panel() {
-  ImGui::Begin(FLUIDS_PLOTS_PANEL);
+  begin_dockable_panel(FLUIDS_PLOTS_PANEL, true);
 
   // Toolbar: + Add Plot | Presets | Tile | Clear All
   if (ImGui::Button("+ Add Plot")) {
@@ -309,9 +361,24 @@ void fluids_plots_panel() {
     FluidsPlot &plot = g_plots[p];
     format_plot_window_name(plot, win_name, sizeof(win_name));
 
-    ImGui::SetNextWindowDockID(dockspace_id, ImGuiCond_FirstUseEver);
+    if (plot.pending_undock || !plot.is_docked) {
+      ImGuiWindowClass wc;
+      wc.ViewportFlagsOverrideSet = ImGuiViewportFlags_NoAutoMerge;
+      ImGui::SetNextWindowClass(&wc);
+    }
+    if (plot.pending_undock) {
+      const ImGuiViewport *vp = ImGui::GetMainViewport();
+      float off = (float)((g_undock_stagger++ % 6) * 28);
+      ImGui::SetNextWindowDockID(0, ImGuiCond_Always);
+      ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + 120.0f + off, vp->Pos.y + 90.0f + off), ImGuiCond_Always);
+      ImGui::SetNextWindowSize(ImVec2(520.0f, 320.0f), ImGuiCond_Always);
+      plot.pending_undock = false;
+    } else {
+      ImGui::SetNextWindowDockID(dockspace_id, ImGuiCond_FirstUseEver);
+    }
     if (ImGui::Begin(win_name, &plot.open)) {
-      if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) {
+      plot.is_docked = ImGui::IsWindowDocked();
+      if (plot.is_docked && ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) {
         g_last_active_plot_id = plot.id;
       }
 
@@ -390,6 +457,7 @@ void fluids_plots_panel() {
                                 [](const FluidsPlot &p) { return !p.open || p.channels.empty(); });
   if (new_end != g_plots.end()) {
     g_plots.erase(new_end, g_plots.end());
+    refresh_last_active_docked_plot();
   }
 
   ImGui::End();

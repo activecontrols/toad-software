@@ -348,7 +348,7 @@ void build_gnc_dock_layout(ImGuiID dockspace_id) {
 }
 
 void gnc_panel() {
-  ImGui::Begin(GNC_PANEL);
+  begin_dockable_panel(GNC_PANEL);
 
   ImGuiID dockspace_id = ImGui::GetID("GNC_Dockspace");
   ImGui::DockSpace(dockspace_id, ImVec2(0, 0), ImGuiDockNodeFlags_AutoHideTabBar);

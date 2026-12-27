@@ -4,9 +4,43 @@
 #include "ui_components.h"
 #include "ui_graphics.h"
 #include "ui_graphs.h"
+#include <algorithm>
+#include <string>
+#include <vector>
+
+static ImGuiID g_main_dockspace_id = 0;
+static ImGuiID g_left_dock_id = 0;
+static ImGuiID g_right_dock_id = 0;
+static std::vector<std::string> g_pending_redock;
+
+bool begin_dockable_panel(const char *name, bool right_pane) {
+  auto it = std::find(g_pending_redock.begin(), g_pending_redock.end(), name);
+  if (it != g_pending_redock.end()) {
+    ImGuiID target_dock = right_pane ? g_right_dock_id : g_left_dock_id;
+    if (target_dock == 0 || ImGui::DockBuilderGetNode(target_dock) == nullptr) {
+      target_dock = g_main_dockspace_id;
+    }
+    if (target_dock != 0) {
+      ImGui::SetNextWindowDockID(target_dock, ImGuiCond_Always);
+    }
+    g_pending_redock.erase(it);
+  }
+
+  ImGuiWindow *win = ImGui::FindWindowByName(name);
+  bool is_undocked = (win != nullptr && !win->DockIsActive);
+  if (is_undocked) {
+    bool open = true;
+    bool visible = ImGui::Begin(name, &open);
+    if (!open) {
+      g_pending_redock.push_back(name);
+    }
+    return visible;
+  }
+  return ImGui::Begin(name);
+}
 
 void fsw_avi_panel() {
-  ImGui::Begin(FSW_AVI_PANEL);
+  begin_dockable_panel(FSW_AVI_PANEL);
 
   ImGui::End();
 }
@@ -18,6 +52,10 @@ void build_dock_layout(ImGuiID dockspace_id) {
 
   ImGuiID left_dock = dockspace_id;
   ImGuiID right_dock = ImGui::DockBuilderSplitNode(dockspace_id, ImGuiDir_Right, 1.0f / 3.0f, nullptr, &left_dock);
+
+  g_main_dockspace_id = dockspace_id;
+  g_left_dock_id = left_dock;
+  g_right_dock_id = right_dock;
 
   ImGui::DockBuilderDockWindow(FSW_AVI_PANEL, left_dock);
   ImGui::DockBuilderDockWindow(FLUIDS_PANEL, left_dock);

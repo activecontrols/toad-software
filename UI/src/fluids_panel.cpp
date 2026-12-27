@@ -10,13 +10,13 @@
 #include "ui_graphics.h"
 #include <algorithm>
 
-#define VALVE_CLICK_TIME_THRESHOLD 5 // seconds
+static constexpr double kValveDoubleClickSec = 0.45;
 std::optional<valve_id> last_clicked_valve = std::nullopt;
 int last_clicked_throttle = -1;
-time_t last_clicked_valve_time;
+double last_clicked_valve_time = -10.0;
 
 void fluids_panel() {
-  ImGui::Begin(FLUIDS_PANEL);
+  begin_dockable_panel(FLUIDS_PANEL);
 
   ImGui::PushFont(NULL, 24);
   ImGui::SeparatorText("TOAD Valve Control");
@@ -93,7 +93,7 @@ void fluids_panel() {
   }
 
   bool locked = is_autoseq_locked();
-  if (locked || time(NULL) - last_clicked_valve_time > VALVE_CLICK_TIME_THRESHOLD) {
+  if (locked || (ImGui::GetTime() - last_clicked_valve_time) > kValveDoubleClickSec) {
     last_clicked_valve = std::nullopt;
     last_clicked_throttle = -1;
   }
@@ -112,7 +112,7 @@ void fluids_panel() {
         } else {
           last_clicked_valve = (valve_id)i;
           last_clicked_throttle = -1;
-          last_clicked_valve_time = time(NULL);
+          last_clicked_valve_time = ImGui::GetTime();
         }
       }
     }
@@ -141,7 +141,7 @@ void fluids_panel() {
         } else {
           last_clicked_throttle = i;
           last_clicked_valve = std::nullopt;
-          last_clicked_valve_time = time(NULL);
+          last_clicked_valve_time = ImGui::GetTime();
         }
       }
     }
@@ -216,9 +216,9 @@ void fluids_panel() {
     ImVec2 readout_pos = psensor.location + diagram_offset;
     if (canvas_hovered && MouseInReadoutHitbox(readout_pos)) {
       ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-      ImGui::SetTooltip("%s: Double-click to plot (Shift+double-click to overlay)", psensor.name);
+      ImGui::SetTooltip("%s: 2x plot | Shift+2x overlay | Ctrl+2x overlay & pop-out", psensor.name);
       if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-        fluids_plots_on_readout_double_click(psensor.reading, ImGui::GetIO().KeyShift);
+        fluids_plots_on_readout_double_click(psensor.reading, ImGui::GetIO().KeyShift, ImGui::GetIO().KeyCtrl);
       }
     }
 

@@ -334,6 +334,16 @@ void draw_sequence_timeline(const autoseq_status_t &st) {
       snprintf(t_lbl, sizeof(t_lbl), "T+%.2fs", t_cur);
       pdl->AddText(ImVec2(p_top.x + 5.0f, p_top.y + 18.0f), red_col, t_lbl);
     }
+    // Thin vertical hover cursor across all lanes for quick timestamp inspection
+    if (ImPlot::IsPlotHovered()) {
+      ImPlotPoint mouse = ImPlot::GetPlotMousePos();
+      ImVec2 p_top = ImPlot::PlotToPixels(mouse.x, y_hi);
+      ImVec2 p_bot = ImPlot::PlotToPixels(mouse.x, y_lo);
+      pdl->AddLine(p_top, p_bot, IM_COL32(225, 225, 225, 175), 1.0f);
+      char m_lbl[32];
+      snprintf(m_lbl, sizeof(m_lbl), "T+%.2fs", mouse.x);
+      pdl->AddText(ImVec2(p_top.x + 5.0f, p_top.y + 4.0f), IM_COL32(240, 240, 240, 235), m_lbl);
+    }
     ImPlot::PopPlotClipRect();
 
     ImPlot::EndPlot();
@@ -399,7 +409,7 @@ void autoseq_panel() {
     g_initialized = true;
   }
 
-  ImGui::Begin(AUTOSEQ_PANEL);
+  begin_dockable_panel(AUTOSEQ_PANEL);
 
   const autoseq_status_t &st = get_autoseq_status();
   bool locked = is_autoseq_locked();
@@ -619,9 +629,16 @@ void autoseq_panel() {
         ImGui::TableSetColumnIndex(4);
         if (s.opcode == SEQ_OP_SET_VALVE) {
           bool is_open = (s.param_u8 > 0);
+          ImGui::PushStyleColor(ImGuiCol_Button,
+                                is_open ? ImVec4(0.14f, 0.56f, 0.24f, 1.0f) : ImVec4(0.68f, 0.16f, 0.16f, 1.0f));
+          ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
+                                is_open ? ImVec4(0.20f, 0.70f, 0.30f, 1.0f) : ImVec4(0.84f, 0.22f, 0.22f, 1.0f));
+          ImGui::PushStyleColor(ImGuiCol_ButtonActive,
+                                is_open ? ImVec4(0.10f, 0.44f, 0.18f, 1.0f) : ImVec4(0.52f, 0.11f, 0.11f, 1.0f));
           if (ImGui::Button(is_open ? "OPEN" : "CLOSE", ImVec2(-FLT_MIN, 0.0f))) {
             s.param_u8 = is_open ? 0u : 1u;
           }
+          ImGui::PopStyleColor(3);
         } else if (s.opcode == SEQ_OP_SET_SPARK) {
           bool is_on = (s.param_u8 > 0);
           if (ImGui::Button(is_on ? "ON" : "OFF", ImVec2(-FLT_MIN, 0.0f))) {
