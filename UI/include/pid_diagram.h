@@ -138,6 +138,7 @@ struct GSE_Diagram {
   PID_Item pid_items[NUMBER_OF_GSE_PID_ITEMS];
   PID_Instrument instruments[NUMBER_OF_GSE_INSTRUMENTS];
   GSE_Pipe pipes[NUMBER_OF_GSE_PIPES];
+  float rg_n2_02_set_psi = 4500.0f;
 };
 
 extern PID_Diagram pid_diagram;

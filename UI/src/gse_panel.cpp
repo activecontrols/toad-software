@@ -26,7 +26,7 @@ void gse_panel() {
   ImVec2 avail = ImGui::GetContentRegionAvail();
   ImVec2 canvasSize(std::max(1.0f, avail.x), std::max(1.0f, avail.y - 26.0f));
 
-  const ImVec2 diag_min(-300.0f, -255.0f);
+  const ImVec2 diag_min(-300.0f, -320.0f);
   const ImVec2 diag_max(845.0f, 545.0f);
   const ImVec2 diag_size = diag_max - diag_min;
   float scale = std::clamp(std::min(canvasSize.x / diag_size.x, canvasSize.y / diag_size.y), 0.25f, 1.0f);
@@ -36,7 +36,8 @@ void gse_panel() {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
-  // Invisible button to capture input for the canvas
+  // Invisible button to capture input for the canvas (allow overlapping widgets like RG-N2-02 input)
+  ImGui::SetNextItemAllowOverlap();
   ImGui::InvisibleButton("gse_canvas", canvasSize);
   bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12);
@@ -125,13 +126,15 @@ void gse_panel() {
     }
   }
 
-  // 3. Static P&ID items (Tanks, Boost Pump, Orifice, Reg, Check Valve, Manifolds, QDs)
+  // 3. Static P&ID items (Tanks, Boost Pump, Regs, Check Valve, Manifolds, QDs)
+  ImVec2 rg_n2_02_pos = ImVec2(185.0f, -140.0f) + diagram_offset;
   for (int i = 0; i < NUMBER_OF_GSE_PID_ITEMS; i++) {
     PID_Item pitem = gse_diagram.pid_items[i];
     ImVec2 center = pitem.location + diagram_offset;
 
     if (pitem.pid_type == PID_Type::Tank) {
-      ImColor col = (pitem.orientation == 'O') ? PID_COLOR_O2 : PID_COLOR_N2;
+      ImColor col = (pitem.orientation == 'O') ? PID_COLOR_O2 :
+                    (pitem.orientation == 'S') ? PID_COLOR_N2_SVC : PID_COLOR_N2;
       float fill_level = 0.0f;
       if (pitem.orientation == 'O') {
         fill_level = fh_now(FlightHistory.gse.lox_dewar_fill);
@@ -151,6 +154,9 @@ void gse_panel() {
       DrawOrifice(center, pitem.orientation, pitem.name);
     } else if (pitem.pid_type == PID_Type::Reg) {
       DrawReg(center, pitem.name);
+      if (strcmp(pitem.name, "RG-N2-02") == 0) {
+        rg_n2_02_pos = center;
+      }
     } else if (pitem.pid_type == PID_Type::CheckValve) {
       DrawCheckValve(center, pitem.orientation);
     } else if (pitem.pid_type == PID_Type::Manifold) {
@@ -190,7 +196,23 @@ void gse_panel() {
   dl->PopClipRect();
   ImGui::PopFont();
 
-  // 5. Pending 2-click confirmation or lockout banner
+  // 5. Tunable RG-N2-02 Set Pressure Widget positioned right above RG-N2-02
+  ImVec2 rg_screen = draw_origin + (rg_n2_02_pos - draw_origin) * scale;
+  float reg_w = std::max(95.0f, 130.0f * scale);
+  ImGui::SetCursorScreenPos(rg_screen + ImVec2(-reg_w * 0.5f, -68.0f * scale));
+  ImGui::PushItemWidth(reg_w);
+  ImGui::BeginDisabled(locked);
+  if (ImGui::InputFloat("##RG_N2_02_Set", &gse_diagram.rg_n2_02_set_psi, 100.0f, 500.0f, "%.0f psi")) {
+    gse_diagram.rg_n2_02_set_psi = std::clamp(gse_diagram.rg_n2_02_set_psi, 50.0f, 6000.0f);
+    send_valve_command();
+  }
+  ImGui::EndDisabled();
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+    ImGui::SetTooltip("RG-N2-02 Set Pressure [psia] (click +/- or type value)");
+  }
+  ImGui::PopItemWidth();
+
+  // 6. Pending 2-click confirmation or lockout banner
   if (locked) {
     ImGui::SetCursorScreenPos(canvasOrigin + ImVec2(16.0f, canvasSize.y + 4.0f));
     ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.15f, 1.0f),

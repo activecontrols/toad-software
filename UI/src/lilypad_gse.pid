@@ -1,10 +1,10 @@
 Valves:
 Type, Name, Loc X, Loc Y, Orientation, Label
 // N2 High-Pressure Fill Circuit
-Ball, BV-N2-01, 430, -75, H, down
-Ball, BV-N2-02, 580, -170, V, right
+Ball, BV-N2-01, 430, -140, H, down
+Ball, BV-N2-02, 580, -235, V, right
 // N2 Service & Boost Pump Air-Drive Circuit (Orange)
-Solenoid, SV-N2-01, 50, 35, V, right
+Solenoid, SV-N2-01, 50, 15, V, right
 Solenoid, SV-N2-02, 560, 140, H, down
 Manual, MV-N2-01, 360, 250, V, right
 // LOX Fill Circuit
@@ -13,23 +13,23 @@ Ball, BV-O2-02, 540, 325, V, right
 
 Other Items:
 Type, Name, Loc X, Loc Y, Orientation / Color
-Tank, Fill K-Bottles, -220, -75, N
-BoostPump, N2 Boost Pump, 50, -75, H
-Orifice, OF-N2-01, 185, -75, H
-Tank, Service K-Bottles, -220, 140, S
+Tank, Fill 12-Pack, -220, -140, N
+BoostPump, N2 Boost Pump, 50, -140, H
+Reg, RG-N2-02, 185, -140, .
+Tank, Service N2, -220, 140, S
 Reg, RG-N2-01, -40, 140, .
 Manifold, SERVICE MANIFOLD, 360, 140, .
 Manifold, QD PISTON, 740, 140, .
 CheckValve, CK-N2-01, 360, 345, V
 Tank, LOX Dewar, -220, 420, O
 // Quick Disconnects (green = connected, red = disconnected; actuated by SV-N2-02)
-QD, QD-N2-01, 760, -75, H
+QD, QD-N2-01, 760, -140, H
 QD, QD-O2-01, 760, 420, H
 
 Instruments:
 Type, Name, Loc, Attach, Attach Method, Field
-PT, PT-N2-01, -65 -140, -65 -75, d, GSE_PT_N2_01
-PT, PT-N2-02, 315 -140, 315 -75, d, GSE_PT_N2_02
+PT, PT-N2-01, -65 -205, -65 -140, d, GSE_PT_N2_01
+PT, PT-N2-02, 315 -205, 315 -140, d, GSE_PT_N2_02
 PT, PT-N2-03, 376 45, SERVICE MANIFOLD top, d, GSE_PT_N2_03
 PT, PT-O2-01, -35 350, -35 420, d, GSE_PT_O2_01
 TC, TC-O2-01, 85 350, 85 420, d, GSE_TC_O2_01
@@ -38,15 +38,15 @@ PT, PT-DEWAR, -204 290, LOX Dewar top, d, GSE_PT_O2_Dewar
 Pipes:
 Start, End, Color | Fill Valve | Purge Valve
 // --- N2 High-Pressure Fill Circuit (Green) ---
-Fill K-Bottles right, N2 Boost Pump left, N2
-N2 Boost Pump right, OF-N2-01 left, N2
-OF-N2-01 right, BV-N2-01 left, N2
+Fill 12-Pack right, N2 Boost Pump left, N2
+N2 Boost Pump right, RG-N2-02 left, N2
+RG-N2-02 right, BV-N2-01 left, N2
 BV-N2-01 right, QD-N2-01 left, N2 | BV-N2-01
-580 -75, BV-N2-02 bottom, N2 | BV-N2-01
-BV-N2-02 top, 580 -230, N2 | BV-N2-01 BV-N2-02
+580 -140, BV-N2-02 bottom, N2 | BV-N2-01
+BV-N2-02 top, 580 -295, N2 | BV-N2-01 BV-N2-02
 
 // --- N2 Service & Boost Pump Air-Drive Circuit (Orange) ---
-Service K-Bottles right, RG-N2-01 left, N2
+Service N2 right, RG-N2-01 left, N2_SVC
 RG-N2-01 right, SERVICE MANIFOLD left, N2_SVC
 // Haskel Boost Pump Air-Drive Branch (up through SV-N2-01)
 50 140, SV-N2-01 bottom, N2_SVC
@@ -75,4 +75,3 @@ QD_SIZE 18
 MANIFOLD_WIDTH 160
 MANIFOLD_HEIGHT 70
 BOOST_PUMP_RADIUS 26
-ORIFICE_SIZE 14

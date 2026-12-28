@@ -199,7 +199,7 @@ void send_valve_command() {
   cmd.commanded_valves = g_cmd_valve_mask;
   cmd.ox_throttle = pid_diagram.throttle_valves[0].commanded_open ? 1.0f : 0.0f;
   cmd.fu_throttle = pid_diagram.throttle_valves[1].commanded_open ? 1.0f : 0.0f;
-  cmd.gse_reg_set_psi = 0.0f;
+  cmd.gse_reg_set_psi = gse_diagram.rg_n2_02_set_psi;
 
   sendto(cmd_sock, (const char *)&cmd, sizeof(cmd), 0, (struct sockaddr *)&cmd_dest_addr, sizeof(cmd_dest_addr));
 }
