@@ -1,4 +1,5 @@
 #include "Arduino.h"
+#include "minicoro.h"
 
 // TODO SITL - implement all of these!
 unsigned long millis(void) {
@@ -10,9 +11,11 @@ unsigned long micros(void) {
 }
 
 void delay(unsigned long ms) {
+  mco_yield(mco_running());
   return;
 }
 
 void delayMicroseconds(unsigned int us) {
+  mco_yield(mco_running());
   return;
 }

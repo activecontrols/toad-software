@@ -49,7 +49,7 @@ int HardwareSerialMock::read(void) {
 void HardwareSerialMock::flush(void) {}
 
 size_t HardwareSerialMock::write(uint8_t c) {
-  bus->rx_data.push(c);
+  bus->tx_data.push(c);
   return 1;
 }
 
