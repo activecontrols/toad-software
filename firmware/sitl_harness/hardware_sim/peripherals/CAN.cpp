@@ -15,7 +15,7 @@ bool CAN::begin(CanBitRate bit_rate) {
     }
   }
 
-  ::printf("Failed to find CAN bus for with rx=%d and tx=%d.\n", hfdcan.rx, hfdcan.tx);
+  ::printf("Failed to find CAN bus with rx=%d and tx=%d.\n", hfdcan.rx, hfdcan.tx);
   abort();
 }
 

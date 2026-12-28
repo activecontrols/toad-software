@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SPI_Device.h"
 #include "api/HardwareSPI.h"
 using namespace arduino;
 
@@ -23,4 +24,10 @@ public:
 
   void begin();
   void end();
+
+protected:
+  pin_size_t mosi;
+  pin_size_t miso;
+  pin_size_t sclk;
+  SPI_Bus *bus = nullptr;
 };

@@ -25,7 +25,7 @@ void HardwareSerialMock::begin(unsigned long baudrate, uint16_t config) {
     }
   }
 
-  ::printf("Failed to find UART bus for with rx=%d and tx=%d.\n", rx, tx);
+  ::printf("Failed to find UART bus with rx=%d and tx=%d.\n", rx, tx);
   abort();
 }
 

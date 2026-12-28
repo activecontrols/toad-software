@@ -1,11 +1,10 @@
 #include "SPI.h"
+#include "sitl_hardware.h"
 
-SPIClass::SPIClass(pin_size_t mosi, pin_size_t miso, pin_size_t sclk) {
-  // TODO SITL - grab SPI bus based on pins
-}
+SPIClass::SPIClass(pin_size_t _mosi, pin_size_t _miso, pin_size_t _sclk) : mosi(_mosi), miso(_miso), sclk(_sclk) {}
 
 uint8_t SPIClass::transfer(uint8_t data) {
-  return 0; // TODO SITL - implement
+  return bus->transfer(data);
 }
 
 uint16_t SPIClass::transfer16(uint16_t data) {
@@ -27,5 +26,18 @@ void SPIClass::beginTransaction(SPISettings settings) {}
 void SPIClass::endTransaction(void) {}
 void SPIClass::attachInterrupt() {}
 void SPIClass::detachInterrupt() {}
-void SPIClass::begin() {}
+
+void SPIClass::begin() {
+  for (SPI_Bus *bus_opt : SITL_Hardware::SPIs) {
+    if (bus_opt->miso == miso && bus_opt->mosi == mosi && bus_opt->sclk == sclk) {
+      bus = bus_opt;
+      return;
+    }
+  }
+
+  ::printf("Failed to find SPI bus with miso=%d, mosi=%d, sclk=%d.\n", miso, mosi, sclk);
+  abort();
+}
+
+// no-op
 void SPIClass::end() {}

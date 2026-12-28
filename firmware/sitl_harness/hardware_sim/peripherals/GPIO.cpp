@@ -1,10 +1,11 @@
 #include "Arduino.h"
+#include "sitl_hardware.h"
 
 // no-op - we always assume pins are in the correct mode
 void pinMode(pin_size_t pinNumber, PinMode pinMode) {}
 
 void digitalWrite(pin_size_t pinNumber, PinStatus status) {
-  // TODO SITL - implement
+  SITL_Hardware::gpio_pin_status[pinNumber] = status;
 }
 
 void analogWrite(pin_size_t pinNumber, int value) {
