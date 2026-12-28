@@ -12,8 +12,8 @@ inline UART_Bus UART6(PIN_RS485_6_RX, PIN_RS485_6_TX);                       // 
 
 inline std::array UARTs = {&UART_USB, &UART2, &UART3, &UART5, &UART6};
 
-inline CAN_Bus FDCAN1(0, 0);
-inline CAN_Bus FDCAN2(0, 0);
+inline CAN_Bus FDCAN1(PIN_CAN_FC_RX, PIN_CAN_FC_TX);
+inline CAN_Bus FDCAN2(PIN_CAN_TVC_RX, PIN_CAN_TVC_TX);
 
 inline std::array CANs = {&FDCAN1, &FDCAN2};
 } // namespace SITL_Hardware

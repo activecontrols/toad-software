@@ -35,10 +35,11 @@ int sitl_entry() {
     return 1;
   }
 
-  while (true) {
+  bool done = false;
+  while (!done) {
     mco_resume(ec_coro);
     if (mco_status(ec_coro) == MCO_DEAD) {
-      break;
+      done = true;
     }
     mco_resume(serial_coro);
   }

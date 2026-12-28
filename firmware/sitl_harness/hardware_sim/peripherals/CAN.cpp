@@ -2,7 +2,8 @@
 #include "sitl_hardware.h"
 
 CAN::CAN(uint32_t tx_pin, uint32_t rx_pin) {
-  // TODO SITL - grab CAN bus based on pins
+  hfdcan.rx = rx_pin;
+  hfdcan.tx = tx_pin;
 }
 
 // CAN::begin() never fails during SITL
@@ -14,7 +15,7 @@ bool CAN::begin(CanBitRate bit_rate) {
     }
   }
 
-  ::printf("Failed to find UART bus for with rx=%d and tx=%d.\n", hfdcan.rx, hfdcan.tx);
+  ::printf("Failed to find CAN bus for with rx=%d and tx=%d.\n", hfdcan.rx, hfdcan.tx);
   abort();
 }
 
