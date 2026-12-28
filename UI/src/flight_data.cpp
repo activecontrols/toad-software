@@ -83,6 +83,9 @@ struct sim_autoseq_telemetry_packet {
 };
 #pragma pack(pop)
 
+static_assert(sizeof(gse_telemetry_t) == 48, "gse_telemetry_t must remain 48 bytes");
+static_assert(sizeof(sim_autoseq_telemetry_packet) == 164, "sim_autoseq_telemetry_packet must remain 164 bytes");
+
 // Seed g_cmd_valve_mask once from the P&ID defaults before any telemetry arrives.
 static void ensure_cmd_mask_init() {
   if (g_cmd_mask_initialized) {
@@ -113,7 +116,7 @@ static void sync_valves_from_telemetry(uint32_t ec_mask, uint32_t gse_mask, floa
   }
   // Keep commanded mask aligned on first packet and while autoseq/abort drives the vehicle
   if (!g_telem_synced || is_autoseq_locked()) {
-    g_cmd_valve_mask = (ec_mask & 0xFFFFu) | ((gse_mask & 0x3Fu) << 18);
+    g_cmd_valve_mask = (ec_mask & 0xFFFFu) | ((gse_mask & 0x7Fu) << 18);
     g_cmd_mask_initialized = true;
     pid_diagram.throttle_valves[0].commanded_open = (ox_deg > 5.0f);
     pid_diagram.throttle_valves[1].commanded_open = (fu_deg > 5.0f);
@@ -185,6 +188,8 @@ struct valve_command_packet {
 };
 #pragma pack(pop)
 
+static_assert(sizeof(valve_command_packet) == 16, "valve_command_packet must remain 16 bytes");
+
 void send_valve_command() {
   if (cmd_sock == INVALID_SOCKET || is_autoseq_locked()) {
     return;
@@ -194,7 +199,7 @@ void send_valve_command() {
   cmd.commanded_valves = g_cmd_valve_mask;
   cmd.ox_throttle = pid_diagram.throttle_valves[0].commanded_open ? 1.0f : 0.0f;
   cmd.fu_throttle = pid_diagram.throttle_valves[1].commanded_open ? 1.0f : 0.0f;
-  cmd.gse_reg_set_psi = gse_diagram.rg_n2_01_set_psi;
+  cmd.gse_reg_set_psi = 0.0f;
 
   sendto(cmd_sock, (const char *)&cmd, sizeof(cmd), 0, (struct sockaddr *)&cmd_dest_addr, sizeof(cmd_dest_addr));
 }

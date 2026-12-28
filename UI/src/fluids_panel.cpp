@@ -192,7 +192,7 @@ void fluids_panel() {
     } else if (pitem.pid_type == PID_Type::ManualValve) {
       DrawManualValve(center, pitem.name);
     } else if (pitem.pid_type == PID_Type::QD) {
-      bool qd_connected = (gse_diagram.valves[GSE_SV_N2_01].state == VALVE_CLOSE);
+      bool qd_connected = (gse_diagram.valves[GSE_SV_N2_02].state == VALVE_CLOSE);
       DrawQDValve(center, pitem.orientation, pitem.name, center + ImVec2(0, 32), qd_connected, false);
     }
   }

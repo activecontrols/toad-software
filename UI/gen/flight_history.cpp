@@ -171,10 +171,10 @@ void commit_packet(gse_telemetry_t packet) {
   FlightHistory.gse.pts.GSE_PT_N2_01[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_N2_01;
   FlightHistory.gse.pts.GSE_PT_O2_01[write_pos] = packet.pts.GSE_PT_O2_01;
   FlightHistory.gse.pts.GSE_PT_O2_01[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_O2_01;
-  FlightHistory.gse.pts.GSE_PT_N2_KBottles[write_pos] = packet.pts.GSE_PT_N2_KBottles;
-  FlightHistory.gse.pts.GSE_PT_N2_KBottles[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_N2_KBottles;
-  FlightHistory.gse.pts.GSE_PT_N2_Service[write_pos] = packet.pts.GSE_PT_N2_Service;
-  FlightHistory.gse.pts.GSE_PT_N2_Service[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_N2_Service;
+  FlightHistory.gse.pts.GSE_PT_N2_02[write_pos] = packet.pts.GSE_PT_N2_02;
+  FlightHistory.gse.pts.GSE_PT_N2_02[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_N2_02;
+  FlightHistory.gse.pts.GSE_PT_N2_03[write_pos] = packet.pts.GSE_PT_N2_03;
+  FlightHistory.gse.pts.GSE_PT_N2_03[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_N2_03;
   FlightHistory.gse.pts.GSE_PT_O2_Dewar[write_pos] = packet.pts.GSE_PT_O2_Dewar;
   FlightHistory.gse.pts.GSE_PT_O2_Dewar[write_pos + FLIGHT_HISTORY_LENGTH] = packet.pts.GSE_PT_O2_Dewar;
   FlightHistory.gse.pts.GSE_PT_N2_FillLine[write_pos] = packet.pts.GSE_PT_N2_FillLine;
@@ -189,8 +189,8 @@ void commit_packet(gse_telemetry_t packet) {
   FlightHistory.gse.n2_kbottle_fill[write_pos + FLIGHT_HISTORY_LENGTH] = packet.n2_kbottle_fill;
   FlightHistory.gse.lox_dewar_fill[write_pos] = packet.lox_dewar_fill;
   FlightHistory.gse.lox_dewar_fill[write_pos + FLIGHT_HISTORY_LENGTH] = packet.lox_dewar_fill;
-  FlightHistory.gse.rg_n2_01_set_psi[write_pos] = packet.rg_n2_01_set_psi;
-  FlightHistory.gse.rg_n2_01_set_psi[write_pos + FLIGHT_HISTORY_LENGTH] = packet.rg_n2_01_set_psi;
+  FlightHistory.gse.n2_service_bottle_fill[write_pos] = packet.n2_service_bottle_fill;
+  FlightHistory.gse.n2_service_bottle_fill[write_pos + FLIGHT_HISTORY_LENGTH] = packet.n2_service_bottle_fill;
 };
 
 void commit_frame(flight_frame_t frame) {
@@ -230,14 +230,14 @@ const fh_channel_t FlightHistoryChannels[] = {
   {"n2_fill_level", &FlightHistory.ec.n2_fill_level},
   {"GSE_PT_N2_01", &FlightHistory.gse.pts.GSE_PT_N2_01},
   {"GSE_PT_O2_01", &FlightHistory.gse.pts.GSE_PT_O2_01},
-  {"GSE_PT_N2_KBottles", &FlightHistory.gse.pts.GSE_PT_N2_KBottles},
-  {"GSE_PT_N2_Service", &FlightHistory.gse.pts.GSE_PT_N2_Service},
+  {"GSE_PT_N2_02", &FlightHistory.gse.pts.GSE_PT_N2_02},
+  {"GSE_PT_N2_03", &FlightHistory.gse.pts.GSE_PT_N2_03},
   {"GSE_PT_O2_Dewar", &FlightHistory.gse.pts.GSE_PT_O2_Dewar},
   {"GSE_PT_N2_FillLine", &FlightHistory.gse.pts.GSE_PT_N2_FillLine},
   {"GSE_PT_O2_FillLine", &FlightHistory.gse.pts.GSE_PT_O2_FillLine},
   {"GSE_TC_O2_01", &FlightHistory.gse.tcs.GSE_TC_O2_01},
   {"n2_kbottle_fill", &FlightHistory.gse.n2_kbottle_fill},
   {"lox_dewar_fill", &FlightHistory.gse.lox_dewar_fill},
-  {"rg_n2_01_set_psi", &FlightHistory.gse.rg_n2_01_set_psi},
+  {"n2_service_bottle_fill", &FlightHistory.gse.n2_service_bottle_fill},
 };
 const int NUM_FH_CHANNELS = (int)(sizeof(FlightHistoryChannels) / sizeof(FlightHistoryChannels[0]));

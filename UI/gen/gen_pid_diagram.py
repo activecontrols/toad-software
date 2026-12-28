@@ -128,8 +128,6 @@ def main():
 void {init_fn}() {{
                 """.strip())
         f.write('\n')
-        if is_gse:
-            f.write('  gse_diagram.rg_n2_01_set_psi = 4500.0f;\n')
 
         qd_counter = 0
         for line in valve_lines:
@@ -242,6 +240,20 @@ void {init_fn}() {{
                 else:
                     item_location_db[name + " left"] = (x - qsz, y, 'hor')
                     item_location_db[name + " right"] = (x + qsz, y, 'hor')
+            if item_type == 'BoostPump':
+                pr = settings.get('BOOST_PUMP_RADIUS', 26.0)
+                item_location_db[name + " left"] = (x - pr, y, 'hor')
+                item_location_db[name + " right"] = (x + pr, y, 'hor')
+                item_location_db[name + " top"] = (x, y - pr, 'vert')
+                item_location_db[name + " bottom"] = (x, y + pr, 'vert')
+            if item_type == 'Orifice':
+                osz = settings.get('ORIFICE_SIZE', 14.0)
+                if orient == 'V':
+                    item_location_db[name + " top"] = (x, y - osz, 'vert')
+                    item_location_db[name + " bottom"] = (x, y + osz, 'vert')
+                else:
+                    item_location_db[name + " left"] = (x - osz, y, 'hor')
+                    item_location_db[name + " right"] = (x + osz, y, 'hor')
                 
         f.write(f'  static_assert({item_counter} == {item_macro});\n\n')
 

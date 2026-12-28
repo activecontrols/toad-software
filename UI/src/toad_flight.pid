@@ -39,7 +39,7 @@ CheckValve, CK-FU-02, 525, 650, V
 CheckValve, CK-FU-03, 338, 325, V
 ManualValve, BV-FU-02, 850, 200, H
 CheckValve, CK-N2-01, 415, 125, L
-// Quick Disconnects (green = connected, red = disconnected; actuated by GSE SV-N2-01)
+// Quick Disconnects (green = connected, red = disconnected; actuated by GSE SV-N2-02)
 QD, QD-N2-01, 475, 125, H
 QD, QD-O2-01, -320, 260, V
 

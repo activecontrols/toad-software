@@ -111,8 +111,8 @@ struct flight_history_t {
     struct {
       float GSE_PT_N2_01[FLIGHT_HISTORY_LENGTH * 2];
       float GSE_PT_O2_01[FLIGHT_HISTORY_LENGTH * 2];
-      float GSE_PT_N2_KBottles[FLIGHT_HISTORY_LENGTH * 2];
-      float GSE_PT_N2_Service[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_N2_02[FLIGHT_HISTORY_LENGTH * 2];
+      float GSE_PT_N2_03[FLIGHT_HISTORY_LENGTH * 2];
       float GSE_PT_O2_Dewar[FLIGHT_HISTORY_LENGTH * 2];
       float GSE_PT_N2_FillLine[FLIGHT_HISTORY_LENGTH * 2];
       float GSE_PT_O2_FillLine[FLIGHT_HISTORY_LENGTH * 2];
@@ -123,7 +123,7 @@ struct flight_history_t {
     uint32_t valve_states[FLIGHT_HISTORY_LENGTH * 2];
     float n2_kbottle_fill[FLIGHT_HISTORY_LENGTH * 2];
     float lox_dewar_fill[FLIGHT_HISTORY_LENGTH * 2];
-    float rg_n2_01_set_psi[FLIGHT_HISTORY_LENGTH * 2];
+    float n2_service_bottle_fill[FLIGHT_HISTORY_LENGTH * 2];
   } gse;
 };
 

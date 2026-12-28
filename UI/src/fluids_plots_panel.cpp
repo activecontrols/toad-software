@@ -323,7 +323,7 @@ void fluids_plots_panel() {
     ImGui::SameLine();
     if (ImGui::Button("N2 Fill")) {
       clear_all_plots();
-      add_plot_with_channels({"PT_N2_01_tank", "GSE_PT_N2_01"});
+      add_plot_with_channels({"PT_N2_01_tank", "GSE_PT_N2_01", "GSE_PT_N2_02"});
       add_plot_with_channels({"TC_N2_01_tank"});
     }
 

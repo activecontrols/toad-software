@@ -11,9 +11,9 @@
 #define NUMBER_OF_PIPES 47
 
 // LILYPAD GSE P&ID counts (validated by static_assert in UI/gen/gse_diagram.cpp)
-#define NUMBER_OF_GSE_PID_ITEMS 9
+#define NUMBER_OF_GSE_PID_ITEMS 11
 #define NUMBER_OF_GSE_INSTRUMENTS 6
-#define NUMBER_OF_GSE_PIPES 17
+#define NUMBER_OF_GSE_PIPES 19
 
 // Fluid line colors
 #define PID_COLOR_O2 IM_COL32(0x19, 0xff, 0xff, 255)
@@ -42,9 +42,11 @@
 #define CHECK_VALVE_SIZE 15
 #define MANIFOLD_WIDTH 160
 #define MANIFOLD_HEIGHT 70
+#define BOOST_PUMP_RADIUS 26
+#define ORIFICE_SIZE 14
 
 namespace PID_Type {
-enum PID_Type { Tank, Large_Nozzle, Small_Nozzle, Igniter, Reg, CheckValve, ManualValve, QD, Manifold };
+enum PID_Type { Tank, Large_Nozzle, Small_Nozzle, Igniter, Reg, CheckValve, ManualValve, QD, Manifold, BoostPump, Orifice};
 }
 
 namespace Instrument_Type {
@@ -136,7 +138,6 @@ struct GSE_Diagram {
   PID_Item pid_items[NUMBER_OF_GSE_PID_ITEMS];
   PID_Instrument instruments[NUMBER_OF_GSE_INSTRUMENTS];
   GSE_Pipe pipes[NUMBER_OF_GSE_PIPES];
-  float rg_n2_01_set_psi; // Tunable main N2 fill reg setpoint [psia]
 };
 
 extern PID_Diagram pid_diagram;

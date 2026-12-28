@@ -36,8 +36,7 @@ void gse_panel() {
   ImDrawList *dl = ImGui::GetWindowDrawList();
   dl->PushClipRect(canvasOrigin, canvasOrigin + canvasSize, true);
 
-  // Invisible button to capture input for the canvas (allow overlapping widgets like RG-N2-01 input)
-  ImGui::SetNextItemAllowOverlap();
+  // Invisible button to capture input for the canvas
   ImGui::InvisibleButton("gse_canvas", canvasSize);
   bool canvas_hovered = ImGui::IsItemHovered();
   ImGui::PushFont(NULL, 12);
@@ -126,31 +125,38 @@ void gse_panel() {
     }
   }
 
-  // 3. Static P&ID items (Tanks, Regs, Check Valve, Service Manifold)
-  ImVec2 rg_n2_01_pos = ImVec2(80.0f, -75.0f) + diagram_offset;
+  // 3. Static P&ID items (Tanks, Boost Pump, Orifice, Reg, Check Valve, Manifolds, QDs)
   for (int i = 0; i < NUMBER_OF_GSE_PID_ITEMS; i++) {
     PID_Item pitem = gse_diagram.pid_items[i];
     ImVec2 center = pitem.location + diagram_offset;
 
     if (pitem.pid_type == PID_Type::Tank) {
       ImColor col = (pitem.orientation == 'O') ? PID_COLOR_O2 : PID_COLOR_N2;
-      float fill_level = (pitem.orientation == 'O') ? fh_now(FlightHistory.gse.lox_dewar_fill)
-                                                    : fh_now(FlightHistory.gse.n2_kbottle_fill);
+      float fill_level = 0.0f;
+      if (pitem.orientation == 'O') {
+        fill_level = fh_now(FlightHistory.gse.lox_dewar_fill);
+      } else if (pitem.orientation == 'S') {
+        fill_level = fh_now(FlightHistory.gse.n2_service_bottle_fill);
+      } else {
+        fill_level = fh_now(FlightHistory.gse.n2_kbottle_fill);
+      }
       if (fill_level == 0.0f) {
         fill_level = 0.85f;
       }
       DrawTank(center, pitem.name, col, fill_level);
+    } else if (pitem.pid_type == PID_Type::BoostPump) {
+      bool pump_active = (gse_diagram.valves[GSE_SV_N2_01].state == VALVE_OPEN);
+      DrawBoostPump(center, pitem.name, pump_active);
+    } else if (pitem.pid_type == PID_Type::Orifice) {
+      DrawOrifice(center, pitem.orientation, pitem.name);
     } else if (pitem.pid_type == PID_Type::Reg) {
       DrawReg(center, pitem.name);
-      if (strcmp(pitem.name, "RG-N2-01") == 0) {
-        rg_n2_01_pos = center;
-      }
     } else if (pitem.pid_type == PID_Type::CheckValve) {
       DrawCheckValve(center, pitem.orientation);
     } else if (pitem.pid_type == PID_Type::Manifold) {
       DrawManifold(center, pitem.name);
     } else if (pitem.pid_type == PID_Type::QD) {
-      bool qd_connected = (gse_diagram.valves[GSE_SV_N2_01].state == VALVE_CLOSE);
+      bool qd_connected = (gse_diagram.valves[GSE_SV_N2_02].state == VALVE_CLOSE);
       DrawQDValve(center, pitem.orientation, pitem.name, center + ImVec2(0, 30), qd_connected, false);
     }
   }
@@ -184,26 +190,7 @@ void gse_panel() {
   dl->PopClipRect();
   ImGui::PopFont();
 
-  // 5. Tunable RG-N2-01 Set Pressure Widget positioned right above RG-N2-01
-  ImVec2 rg_screen = draw_origin + (rg_n2_01_pos - draw_origin) * scale;
-  float reg_w = std::max(95.0f, 130.0f * scale);
-  ImGui::SetCursorScreenPos(rg_screen + ImVec2(-reg_w * 0.5f, -68.0f * scale));
-  ImGui::PushItemWidth(reg_w);
-  if (ImGui::InputFloat("##RG_N2_01_Set", &gse_diagram.rg_n2_01_set_psi, 100.0f, 500.0f, "%.0f psi")) {
-    if (gse_diagram.rg_n2_01_set_psi < 50.0f) {
-      gse_diagram.rg_n2_01_set_psi = 50.0f;
-    }
-    if (gse_diagram.rg_n2_01_set_psi > 6000.0f) {
-      gse_diagram.rg_n2_01_set_psi = 6000.0f;
-    }
-    send_valve_command();
-  }
-  if (ImGui::IsItemHovered()) {
-    ImGui::SetTooltip("RG-N2-01 Set Pressure [psia] (click +/- or type value)");
-  }
-  ImGui::PopItemWidth();
-
-  // 6. Pending 2-click confirmation or lockout banner
+  // 5. Pending 2-click confirmation or lockout banner
   if (locked) {
     ImGui::SetCursorScreenPos(canvasOrigin + ImVec2(16.0f, canvasSize.y + 4.0f));
     ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.15f, 1.0f),
@@ -211,8 +198,10 @@ void gse_panel() {
   } else if (last_clicked_gse_valve != std::nullopt) {
     gse_valve_id gid = last_clicked_gse_valve.value();
     const char *action_str;
-    if (gid == GSE_SV_N2_01) {
+    if (gid == GSE_SV_N2_02) {
       action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "CONNECT QDs via" : "DISCONNECT QDs via";
+    } else if (gid == GSE_SV_N2_01) {
+      action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "STOP BOOST PUMP via" : "START BOOST PUMP via";
     } else {
       action_str = gse_diagram.valves[gid].state == VALVE_OPEN ? "CLOSE" : "OPEN";
     }

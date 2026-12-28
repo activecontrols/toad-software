@@ -17,6 +17,8 @@ void DrawCheckValve(ImVec2 center, char orientation);
 void DrawManualValve(ImVec2 center, const char *label);
 void DrawQD(ImVec2 center, char orientation, const char *label);
 void DrawManifold(ImVec2 center, const char *label);
+void DrawBoostPump(ImVec2 center, const char *label, bool active);
+void DrawOrifice(ImVec2 center, char orientation, const char *label);
 void DrawTank(ImVec2 center, const char *label, ImColor col, float fillLevel);
 void DrawLargeNozzle(ImVec2 center);
 void DrawSmallNozzle(ImVec2 center, char orientation);

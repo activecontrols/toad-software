@@ -185,6 +185,73 @@ void DrawManifold(ImVec2 center, const char *label) {
   dl->AddText(center - textSize / 2, PID_COLOR_OUTLINE, label);
 }
 
+void DrawBoostPump(ImVec2 center, const char *label, bool active) {
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  ImColor bk_color = ImGui::GetStyle().Colors[ImGuiCol_WindowBg];
+  const float r = (float)BOOST_PUMP_RADIUS;
+
+  ImColor fill_col = active ? ImColor(IM_COL32(0x12, 0x45, 0x22, 255)) : bk_color;
+  ImColor ring_col = active ? PID_COLOR_VALVE_OPEN : PID_COLOR_OUTLINE;
+  ImColor tri_col = active ? PID_COLOR_VALVE_OPEN : PID_COLOR_OUTLINE;
+  ImColor drv_col = active ? PID_COLOR_N2_SVC : PID_COLOR_OUTLINE;
+
+  dl->AddCircleFilled(center, r, fill_col, 32);
+  dl->AddCircle(center, r, ring_col, 32, active ? 3.0f : 2.0f);
+
+  // Rightward pump flow chevron inside circle
+  ImVec2 apex = center + ImVec2(r * 0.72f, 0.0f);
+  ImVec2 top_l = center + ImVec2(-r * 0.48f, -r * 0.58f);
+  ImVec2 bot_l = center + ImVec2(-r * 0.48f, r * 0.58f);
+  dl->AddTriangleFilled(apex, top_l, bot_l, tri_col);
+
+  // Bottom pneumatic air-drive inlet port collar & indicator
+  dl->AddLine(center + ImVec2(-7.0f, r), center + ImVec2(7.0f, r), drv_col, 2.5f);
+  dl->AddTriangleFilled(center + ImVec2(0.0f, r - 8.0f), center + ImVec2(-5.0f, r - 1.0f),
+                        center + ImVec2(5.0f, r - 1.0f), drv_col);
+
+  if (label && label[0] != '\0') {
+    ImVec2 textSize = ImGui::CalcTextSize(label);
+    dl->AddText(center + ImVec2(0.0f, -r - 14.0f) - textSize / 2, ring_col, label);
+  }
+}
+
+void DrawOrifice(ImVec2 center, char orientation, const char *label) {
+  ImDrawList *dl = ImGui::GetWindowDrawList();
+  const float sz = (float)ORIFICE_SIZE;
+  const float gap = 4.0f;
+  const float bar_h = 15.0f;
+
+  if (orientation == 'V') {
+    // Pipe stubs
+    dl->AddLine(center + ImVec2(0.0f, -sz), center + ImVec2(0.0f, -gap), PID_COLOR_OUTLINE, 2.0f);
+    dl->AddLine(center + ImVec2(0.0f, gap), center + ImVec2(0.0f, sz), PID_COLOR_OUTLINE, 2.0f);
+    // Two parallel horizontal flange/orifice bars
+    dl->AddLine(center + ImVec2(-bar_h, -gap), center + ImVec2(bar_h, -gap), PID_COLOR_OUTLINE, 2.5f);
+    dl->AddLine(center + ImVec2(-bar_h, gap), center + ImVec2(bar_h, gap), PID_COLOR_OUTLINE, 2.5f);
+    // Center orifice constriction ticks
+    dl->AddLine(center + ImVec2(-bar_h, 0.0f), center + ImVec2(-4.0f, 0.0f), PID_COLOR_OUTLINE, 2.0f);
+    dl->AddLine(center + ImVec2(4.0f, 0.0f), center + ImVec2(bar_h, 0.0f), PID_COLOR_OUTLINE, 2.0f);
+    if (label && label[0] != '\0') {
+      ImVec2 textSize = ImGui::CalcTextSize(label);
+      dl->AddText(center + ImVec2(bar_h + 10.0f, -textSize.y * 0.5f), PID_COLOR_OUTLINE, label);
+    }
+  } else {
+    // Pipe stubs
+    dl->AddLine(center + ImVec2(-sz, 0.0f), center + ImVec2(-gap, 0.0f), PID_COLOR_OUTLINE, 2.0f);
+    dl->AddLine(center + ImVec2(gap, 0.0f), center + ImVec2(sz, 0.0f), PID_COLOR_OUTLINE, 2.0f);
+    // Two parallel vertical flange/orifice bars
+    dl->AddLine(center + ImVec2(-gap, -bar_h), center + ImVec2(-gap, bar_h), PID_COLOR_OUTLINE, 2.5f);
+    dl->AddLine(center + ImVec2(gap, -bar_h), center + ImVec2(gap, bar_h), PID_COLOR_OUTLINE, 2.5f);
+    // Center orifice constriction ticks
+    dl->AddLine(center + ImVec2(0.0f, -bar_h), center + ImVec2(0.0f, -4.0f), PID_COLOR_OUTLINE, 2.0f);
+    dl->AddLine(center + ImVec2(0.0f, 4.0f), center + ImVec2(0.0f, bar_h), PID_COLOR_OUTLINE, 2.0f);
+    if (label && label[0] != '\0') {
+      ImVec2 textSize = ImGui::CalcTextSize(label);
+      dl->AddText(center + ImVec2(0.0f, 28.0f) - textSize / 2, PID_COLOR_OUTLINE, label);
+    }
+  }
+}
+
 void DrawThrottleValve(ImVec2 center, char orientation, const char *label, ImVec2 label_center, bool open, bool hovered,
                        float angle) {
   ImDrawList *dl = ImGui::GetWindowDrawList();
