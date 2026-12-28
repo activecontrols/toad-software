@@ -55,7 +55,7 @@ public:
   void cmd_can_receive_test(void);
 
 private:
-  FDCAN_HandleTypeDef hfdcan = {0};
+  FDCAN_HandleTypeDef hfdcan;
   uint32_t tx_pin = 0;
   uint32_t rx_pin = 0;
 };

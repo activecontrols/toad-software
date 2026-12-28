@@ -128,8 +128,7 @@ void flight_loop() {
     unsigned long now_loop_us = micros();
     unsigned long delta = now_loop_us - last_loop_us;
 
-    if (delta < 1000UL)
-    {
+    if (delta < 1000UL) {
       delayMicroseconds(1000UL - delta);
     }
 

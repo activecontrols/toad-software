@@ -1,5 +1,9 @@
 #pragma once
 
+#include "Async_Bus.h"
+
 struct FDCAN_HandleTypeDef {
-  int _;
+  pin_size_t rx;
+  pin_size_t tx;
+  CAN_Bus *bus;
 };

@@ -1,4 +1,5 @@
 #include "fdcan_toad.h"
+#include "sitl_hardware.h"
 
 CAN::CAN(uint32_t tx_pin, uint32_t rx_pin) {
   // TODO SITL - grab CAN bus based on pins
@@ -6,11 +7,19 @@ CAN::CAN(uint32_t tx_pin, uint32_t rx_pin) {
 
 // CAN::begin() never fails during SITL
 bool CAN::begin(CanBitRate bit_rate) {
-  return true;
+  for (CAN_Bus *bus_opt : SITL_Hardware::CANs) {
+    if (bus_opt->rx == hfdcan.rx && bus_opt->tx == hfdcan.tx) {
+      hfdcan.bus = bus_opt;
+      return true;
+    }
+  }
+
+  ::printf("Failed to find UART bus for with rx=%d and tx=%d.\n", hfdcan.rx, hfdcan.tx);
+  abort();
 }
 
 size_t CAN::available(void) {
-  return 0; // TODO SITL - implement
+  return hfdcan.bus->rx_data.size();
 }
 
 // CAN::tx_free_count() always indicates free space in SITL
@@ -19,12 +28,14 @@ uint32_t CAN::tx_free_count(void) {
 }
 
 int CAN::write(arduino::CanMsg const &msg) {
-  return 0; // TODO SITL - implement
+  hfdcan.bus->rx_data.push(msg);
+  return 1;
 }
 
 arduino::CanMsg CAN::read(void) {
-  CanMsg msg;
-  return msg; // TODO SITL - implement
+  CanMsg msg = hfdcan.bus->rx_data.front();
+  hfdcan.bus->rx_data.pop();
+  return msg;
 }
 
 // no-op
