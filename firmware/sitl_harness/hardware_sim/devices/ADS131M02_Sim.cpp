@@ -1,9 +1,59 @@
 #include "ADS131M02_Sim.h"
 
-ADS131M02_Sim::ADS131M02_Sim(pin_size_t _cs) : SPI_Device(_cs) {}
+ADS131M02_Sim::ADS131M02_Sim(pin_size_t _cs) : SPI_Device(_cs) {
+  status_reg = 0;
+  ch0_adc_counts = 500 * 1000;
+  ch1_adc_counts = 1000 * 1000;
+  byte_idx = 0;
+
+  update_frame();
+}
 
 uint8_t ADS131M02_Sim::transact(uint8_t data) {
-  return 0;
+  uint8_t ret_val = frame[byte_idx];
+  byte_idx++;
+  byte_idx %= 12;
+  return ret_val;
+}
+
+calculate_crc(const uint8_t *data, size_t len) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < len; ++i) {
+    crc ^= (static_cast<uint16_t>(data[i]) << 8);
+    for (int j = 0; j < 8; ++j) {
+      if (crc & 0x8000) {
+        crc = (crc << 1) ^ 0x1021;
+      } else {
+        crc <<= 1;
+      }
+    }
+  }
+  return crc;
+}
+
+void ADS131M02_Sim::update_frame() {
+  // Word 0: Status Register (24 bits)
+  frame[0] = static_cast<uint8_t>((status_reg >> 16) & 0xFF);
+  frame[1] = static_cast<uint8_t>((status_reg >> 8) & 0xFF);
+  frame[2] = static_cast<uint8_t>((status_reg >> 0) & 0xFF);
+
+  // Word 1: Channel 0 24-bit value
+  uint32_t ch0_u = static_cast<uint32_t>(ch0_adc_counts) & 0x00FFFFFF;
+  frame[3] = static_cast<uint8_t>((ch0_u >> 16) & 0xFF);
+  frame[4] = static_cast<uint8_t>((ch0_u >> 8) & 0xFF);
+  frame[5] = static_cast<uint8_t>((ch0_u >> 0) & 0xFF);
+
+  // Word 2: Channel 1 24-bit value
+  uint32_t ch1_u = static_cast<uint32_t>(ch1_adc_counts) & 0x00FFFFFF;
+  frame[6] = static_cast<uint8_t>((ch1_u >> 16) & 0xFF);
+  frame[7] = static_cast<uint8_t>((ch1_u >> 8) & 0xFF);
+  frame[8] = static_cast<uint8_t>((ch1_u >> 0) & 0xFF);
+
+  // Word 3: CRC word (bytes 9..11: 0x00, crc_msb, crc_lsb)
+  uint16_t crc = calculate_crc(frame, 9);
+  frame[9] = static_cast<uint8_t>((crc >> 8) & 0xFF);
+  frame[10] = static_cast<uint8_t>(crc & 0xFF);
+  frame[11] = 0x00;
 }
 
 // #include "ADS131M02_Sim.h"
@@ -64,12 +114,12 @@ uint8_t ADS131M02_Sim::transact(uint8_t data) {
 // }
 
 // void ADS131M02_Sim::set_status_reg(uint32_t status) {
-//     status_reg_ = status;
+//     status_reg = status;
 //     update_latched_frame();
 // }
 
 // uint32_t ADS131M02_Sim::get_status_reg() const {
-//     return status_reg_;
+//     return status_reg;
 // }
 
 // void ADS131M02_Sim::set_sample_period_us(uint32_t period_us) {
@@ -126,9 +176,9 @@ uint8_t ADS131M02_Sim::transact(uint8_t data) {
 //     std::lock_guard<std::mutex> lock(frame_mtx_);
 
 //     // Word 0: Status Register (24 bits)
-//     latched_frame_[0] = static_cast<uint8_t>((status_reg_ >> 16) & 0xFF);
-//     latched_frame_[1] = static_cast<uint8_t>((status_reg_ >> 8) & 0xFF);
-//     latched_frame_[2] = static_cast<uint8_t>((status_reg_ >> 0) & 0xFF);
+//     latched_frame_[0] = static_cast<uint8_t>((status_reg >> 16) & 0xFF);
+//     latched_frame_[1] = static_cast<uint8_t>((status_reg >> 8) & 0xFF);
+//     latched_frame_[2] = static_cast<uint8_t>((status_reg >> 0) & 0xFF);
 
 //     // Word 1: Channel 0 24-bit value
 //     uint32_t ch0_u = static_cast<uint32_t>(ch0_raw_) & 0x00FFFFFF;

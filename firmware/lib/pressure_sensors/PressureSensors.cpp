@@ -103,7 +103,7 @@ void print_pt_crc_errors(pressure_readings_t pt_readings) {
 void print_pt_readings() {
   pressure_readings_t pt_readings = read_pts();
 
-  CommsSerial.print("PT Readings:");
+  CommsSerial.print("PT Readings:\n");
   CommsSerial.printf("%25s: %6.2f psi\n", STRINGIFY(PT_1), pt_readings.PT_1);
   CommsSerial.printf("%25s: %6.2f psi\n", STRINGIFY(PT_2), pt_readings.PT_2);
   CommsSerial.printf("%25s: %6.2f psi\n", STRINGIFY(PT_3), pt_readings.PT_3);
