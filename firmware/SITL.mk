@@ -6,10 +6,10 @@ CXXFLAGS := $(addprefix -I, $(INCLUDES)) $(addprefix -D, $(DEFINES)) -MMD -MP -g
 # the majority of this is just windows libraries
 # the -static is because we were pulling in the wrong C++ .dlls (from the RUST ESP32 project), resulting in crazy crashes
 # LDFLAGS  := -luser32 -lgdi32 -ld3d11 -ldxgi -ld3dcompiler -ldwmapi -lole32 -luuid -lshlwapi -lsetupapi -lws2_32 -static
-LDFLAGS :=
+LDFLAGS := -lws2_32
 
 # Sources
-SRC := sitl_harness/main.cpp sitl_harness/sitl_entry.cpp \
+SRC := $(wildcard sitl_harness/*.cpp) \
 			 src/ec_main.cpp \
 			 $(filter-out lib/fdcan/fdcan_toad.cpp, $(wildcard lib/*/*.cpp)) \
 			 sitl_harness/arduino_mock/api/String.cpp \

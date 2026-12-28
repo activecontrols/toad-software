@@ -1,5 +1,5 @@
 CXX      := g++
-CXXFLAGS := -IUI/imgui -IUI/imgui/backends -IUI/implot -IUI/implot3d -IUI/include -IUI/gen -Ifirmware/lib/hardware_mapping -Ifirmware/lib/telemetry -MMD -MP
+CXXFLAGS := -IUI/imgui -IUI/imgui/backends -IUI/implot -IUI/implot3d -IUI/include -IUI/gen -Ifirmware/lib/hardware_mapping -Ifirmware/lib/telemetry -Ifirmware/sitl_harness -MMD -MP
 
 # the majority of this is just windows libraries
 # the -static is because we were pulling in the wrong C++ .dlls (from the RUST ESP32 project), resulting in crazy crashes
@@ -14,7 +14,8 @@ SRC := \
 	$(GEN_DIR)/flight_history.cpp \
 	$(filter-out %demo.cpp,$(wildcard UI/imgui/*.cpp UI/implot/*.cpp UI/implot3d/*.cpp)) \
 	UI/imgui/backends/imgui_impl_win32.cpp \
-	UI/imgui/backends/imgui_impl_dx11.cpp
+	UI/imgui/backends/imgui_impl_dx11.cpp \
+	firmware/sitl_harness/sitl_platform.cpp
 
 # Build paths
 BUILD_DIR := build

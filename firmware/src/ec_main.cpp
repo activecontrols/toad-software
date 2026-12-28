@@ -79,6 +79,8 @@ void loop() {
     CommandRouter::receive_byte(CommsSerial.read());
   }
 
+  delay(1);
+
   ThrottleValves::update();
 }
 

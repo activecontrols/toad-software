@@ -1,54 +1,25 @@
 #include "flight_history.h"
+#include "sitl_platform.h"
+#include "string.h"
 #include <stdio.h>
-#include <windows.h>
 
-// persist socket data
-SOCKET sock;
+UDP_Socket::socket_handle_t sock;
 
 void init_flight_data() {
-  // setup socket
-  WSADATA wsa;
-  WSAStartup(MAKEWORD(2, 2), &wsa);
-
-  sock = socket(AF_INET, SOCK_DGRAM, 0);
-
-  if (sock < 0) {
-    printf("Error creating socket...");
-    return;
-  }
-
-  // Make socket nonblocking
-  u_long mode = 1;
-  ioctlsocket(sock, FIONBIO, &mode);
-
-  // Bind to localhost:9000
-  struct sockaddr_in addr;
-  memset(&addr, 0, sizeof(addr));
-
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons(9000);
-  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-  // use INADDR_ANY instead if desired
-
-  if (bind(sock, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
-    printf("Error binding socket...");
-    return;
-  }
+  UDP_Socket::init();
+  sock = UDP_Socket::open_socket(8001);
 }
 
 void deinit_flight_data() {
-  closesocket(sock);
-  WSACleanup();
+  UDP_Socket::close_socket(sock);
+  UDP_Socket::cleanup();
 }
 
 void flight_data_periodic() {
-  struct sockaddr_in sender;
-  int sender_len = sizeof(sender);
 
   flight_frame_t combined_telem;
 
-  int bytes =
-      recvfrom(sock, (char *)&combined_telem, sizeof(combined_telem), 0, (struct sockaddr *)&sender, &sender_len);
+  int bytes = UDP_Socket::read_socket(sock, (char *)&combined_telem, sizeof(combined_telem));
 
   // MATLAB CODE
   // pt_vec = [X_cur(1), X_cur(3), X_cur(4), X_cur(11), X_cur(12), X_cur(13)] / 6895;
@@ -62,6 +33,12 @@ void flight_data_periodic() {
     commit_frame(combined_telem);
     update_fh_pos();
   } else if (bytes >= 0) {
-    printf("rcv size error - update the matlab code: %d %d\n", bytes, sizeof(combined_telem));
+    printf("%c", ((char *)&combined_telem)[0]);
+    // printf("rcv size error - update the matlab code: %d %d\n", bytes, sizeof(combined_telem));
   }
+}
+
+void write_serial_to_fv(char *data) {
+  UDP_Socket::send_socket(sock, data, strlen(data), 8000);
+  UDP_Socket::send_socket(sock, "\n", 1, 8000);
 }

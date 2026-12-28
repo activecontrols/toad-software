@@ -1,8 +1,11 @@
-#define MINICORO_IMPL
 #include "Arduino.h"
-#include "minicoro.h"
+#include "FlightRadio.h"
 #include "sitl_hardware.h"
+#include "sitl_platform.h"
 #include "stdio.h"
+
+#define MINICORO_IMPL
+#include "minicoro.h"
 
 void ec_task(mco_coro *co) {
   setup();
@@ -11,22 +14,16 @@ void ec_task(mco_coro *co) {
     SITL_Hardware::UART_USB.rx_data.push(c);
   }
 
-  loop();
-}
-
-void serial_task(mco_coro *co) {
   while (true) {
-    while (SITL_Hardware::UART_USB.tx_data.size() > 0) {
-      printf("%c", SITL_Hardware::UART_USB.tx_data.front());
-      SITL_Hardware::UART_USB.tx_data.pop();
-    }
-    mco_yield(mco_running());
+    loop();
   }
 }
 
 int sitl_entry() {
+  UDP_Socket::init();
+
   mco_desc desc_ec_coro = mco_desc_init(ec_task, 0);
-  mco_desc desc_serial_coro = mco_desc_init(serial_task, 0);
+  mco_desc desc_serial_coro = mco_desc_init(FlightRadio::flight_radio_coro, 0);
 
   mco_coro *ec_coro;
   if (mco_create(&ec_coro, &desc_ec_coro) != MCO_SUCCESS) {
@@ -51,6 +48,8 @@ int sitl_entry() {
 
   mco_destroy(ec_coro);
   mco_destroy(serial_coro);
+
+  UDP_Socket::cleanup();
 
   return 0;
 }

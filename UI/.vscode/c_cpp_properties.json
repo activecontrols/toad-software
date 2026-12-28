@@ -5,7 +5,8 @@
       "includePath": [
         "${workspaceFolder}/**",
         "${workspaceFolder}/../firmware/lib/hardware_mapping",
-        "${workspaceFolder}/../firmware/lib/telemetry"
+        "${workspaceFolder}/../firmware/lib/telemetry",
+        "${workspaceFolder}/../firmware/sitl_harness"
       ],
       "defines": [],
       "compilerPath": "g++",

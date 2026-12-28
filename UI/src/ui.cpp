@@ -1,15 +1,6 @@
 #include "ui.h"
 #include "imgui.h"
 #include "imgui_internal.h"
-#include "ui_components.h"
-#include "ui_graphics.h"
-#include "ui_graphs.h"
-
-void fsw_avi_panel() {
-  ImGui::Begin(FSW_AVI_PANEL);
-
-  ImGui::End();
-}
 
 void build_dock_layout(ImGuiID dockspace_id) {
   ImGui::DockBuilderRemoveNode(dockspace_id);
@@ -24,7 +15,8 @@ void build_dock_layout(ImGuiID dockspace_id) {
 }
 
 void render_loop() {
-  ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+  ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoCollapse |
+                           ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                            ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus;
 
   const ImGuiViewport *vp = ImGui::GetMainViewport();

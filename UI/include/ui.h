@@ -7,5 +7,6 @@ void render_loop();
 #define FLUIDS_PANEL "Fluids"
 #define GNC_PANEL "GNC"
 
+void fsw_avi_panel();
 void gnc_panel();
 void fluids_panel();
