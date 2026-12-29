@@ -43,7 +43,40 @@ template <typename T> inline T convert_frame(void)
     return res;
 }
 
-template <typename T> bool send_command(T cmd = {});
+template <typename T> bool send_command(T cmd = {})
+{
+    static constexpr size_t size = sizeof(T);
+    static_assert(size < 64);
+
+    if (cmd_medium == medium_t::USB)
+    {
+        // Invoke tool_cmd handler through CommandRouter
+        serial.write(TOOL_CMD, sizeof(TOOL_CMD) - 1);
+
+        static constexpr uint8_t size_byte = size;
+
+        // The tool_cmd will handle the custom frame format
+        serial.write(&size_byte, sizeof(size_byte));
+
+        serial.write(T::cmd_id);
+
+        serial.write(&cmd, sizeof(T));
+
+        return true;
+    }
+    else if (cmd_medium == medium_t::MJCANFD)
+    {
+        MJCanFD::msg_t msg = {};
+        msg.id = CAN_ID_ENGINE_PROG;
+        msg.len = 1 + sizeof(cmd);
+        msg.data[0] = T::cmd_id;
+
+        memcpy(msg.data + 1, &cmd, sizeof(cmd));
+        return MJCanFD::write(msg);
+    }
+    std::cerr << "Invalid cmd_medium" << std::endl;
+    return false;
+}
 
 void print_error(msg_error_t error_msg)
 {
@@ -203,41 +236,5 @@ bool receive_frame(void)
     }
 }
 
-template <typename T> bool send_command(T cmd = {})
-{
-    static constexpr size_t size = sizeof(T);
-    static_assert(size < 64);
 
-    if (cmd_medium == medium_t::USB)
-    {
-        // Invoke tool_cmd handler through CommandRouter
-        serial.write(TOOL_CMD, sizeof(TOOL_CMD) - 1);
-
-        static constexpr uint8_t size_byte = size;
-
-        // The tool_cmd will handle the custom frame format
-        serial.write(&size_byte, sizeof(size_byte));
-
-        serial.write(T::cmd_id);
-
-        serial.write(&cmd, sizeof(T));
-
-        return true;
-    }
-    else if (cmd_medium == medium_t::MJCANFD)
-    {
-        MJCanFD::msg_t msg = {};
-        msg.id = CAN_ID_ENGINE_PROG;
-        msg.len = 1 + sizeof(cmd);
-        msg.data[0] = T::cmd_id;
-
-        memcpy(msg.data + 1, &cmd, sizeof(cmd));
-        MJCanFD::write(msg);
-    }
-    else
-    {
-        std::cerr << "Invalid cmd_medium" << std::endl;
-        return false;
-    }
-}
 } // namespace Prog_API

@@ -17,35 +17,46 @@ static std::queue<msg_t> receive_queue; // queue for receiving the bus messages
 static std::string last_message = "";
 static std::string current_msg = "";
 
+static std::string receive_status(unsigned long timeout_ms = 100);
+
 bool begin(void)
 {
     // check that the mjcanfd is connected and responsive
 
     serial.print("conf get can.bitrate\n");
 
-    // should respond with two lines, the second being "OK"
-
+    // we should get some response from the mjcanfd
     ExitOnFail(receive_status() != "");
 
-    ExitOnFail(receive_status() == "OK");
+    // we should not get a response because we haven't send anything new
+    ExitOnFail(receive_status() == "");
 
     return true;
 }
 
 bool configure(const char *settings_fp)
 {
+    serial.print("can off\n");
+
+    // status may not be OK if the CAN is already in busoff mode
+    {
+        auto status = receive_status();
+
+        ExitOnFail((status == "ERR already in BusOff") || (status == "OK"));
+    }
+
     // reset settings to their defaults
     serial.print("conf default\n");
     ExitOnFail(receive_status() == "OK");
 
     // Set settings according to the configuration file
-    std::ifstream file("example.txt");
+    std::ifstream file(settings_fp);
 
     // Verify the file opened successfully
     if (!file.is_open())
     {
         std::cerr << "Error: Could not open file.\n";
-        return 1;
+        return false;
     }
 
     std::string line;
@@ -170,7 +181,7 @@ poll_status_t poll(void)
     return poll_status_t::NO_CHANGE;
 }
 
-static std::string receive_status(unsigned long timeout_ms = 100)
+static std::string receive_status(unsigned long timeout_ms)
 {
     auto start = std::chrono::steady_clock::now();
     while (poll() != poll_status_t::NEW_INFO_MSG)
@@ -182,6 +193,10 @@ static std::string receive_status(unsigned long timeout_ms = 100)
             return "";
         }
     }
+
+    #if defined(DEBUG)
+    printf("STATUS: %s\n", last_message.c_str());
+    #endif
     return last_message;
 }
 
@@ -221,7 +236,7 @@ bool write(const msg_t &msg)
     return (status == "OK");
 }
 
-bool read(msg_t &out, unsigned long timeout_ms = 1000)
+bool read(msg_t &out, unsigned long timeout_ms)
 {
     // wait for a message to be received, with timeout
     auto start = std::chrono::steady_clock::now();

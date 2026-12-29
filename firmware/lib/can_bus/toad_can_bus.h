@@ -104,20 +104,20 @@ struct __attribute__((packed)) msg_reset_into_app_t {
 struct __attribute__((packed)) msg_spi_transfer_t {
   static constexpr uint8_t cmd_id = 0x33;
   uint8_t len;      // number of bytes to put on SPI bus
-  uint8_t data[63]; // data to put on SPI bus
+  uint8_t data[62]; // data to put on SPI bus
 };
 
 struct __attribute__((packed)) msg_spi_response_t {
   static constexpr uint8_t cmd_id = 0x34;
   uint8_t len;
-  uint8_t data[63];
+  uint8_t data[62];
 };
 
 struct __attribute__((packed)) msg_error_t {
   enum error_code_t : uint8_t { SUCCESS, FAIL };
   static constexpr uint8_t cmd_id = 0x35;
   error_code_t code;
-  char msg[63]; // null-terminated message string
+  char msg[62]; // null-terminated message string
 };
 } // namespace CAN_Programmer
 

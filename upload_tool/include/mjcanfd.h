@@ -33,7 +33,16 @@ bool write(const msg_t& msg);
 
 template <typename T> bool write(uint16_t id, const T &data)
 {
-    return write(id, static_cast<const uint8_t *>(&data), sizeof(data));
+    if (sizeof(data) > sizeof(msg_t::data))
+    {
+        return false;
+    }
+    msg_t msg = {};
+
+    msg.id = id;
+    msg.len = sizeof(T);
+    memcpy(msg.data, &data, sizeof(T));
+    return write(msg);
 }
 
 bool read(msg_t &out, unsigned long timeout_ms = 1000);
