@@ -18,16 +18,50 @@ struct ValveChoice {
   std::string label;
 };
 
+struct EditorSnapshot {
+  std::vector<autoseq_step_t> steps;
+  std::vector<autoseq_redline_t> redlines;
+};
+
 static std::vector<ValveChoice> g_valve_choices;
 static std::vector<autoseq_step_t> g_steps;
 static std::vector<autoseq_redline_t> g_redlines;
 static std::vector<uint8_t> g_selected_rows;
 static int g_sel_anchor = -1;
 static std::vector<autoseq_step_t> g_step_clipboard;
+static std::vector<EditorSnapshot> g_undo_stack;
+static std::vector<EditorSnapshot> g_redo_stack;
+static EditorSnapshot g_last_committed;
 static uint16_t g_last_flashed_crc = 0;
 static bool g_initialized = false;
 static char g_seq_filename[128] = "sequences/static_fire.seq";
 static char g_io_status[128] = "";
+
+bool snapshot_equals_current(const EditorSnapshot &s) {
+  if (s.steps.size() != g_steps.size() || s.redlines.size() != g_redlines.size()) {
+    return false;
+  }
+  if (!g_steps.empty() && memcmp(s.steps.data(), g_steps.data(), g_steps.size() * sizeof(autoseq_step_t)) != 0) {
+    return false;
+  }
+  if (!g_redlines.empty() &&
+      memcmp(s.redlines.data(), g_redlines.data(), g_redlines.size() * sizeof(autoseq_redline_t)) != 0) {
+    return false;
+  }
+  return true;
+}
+
+void commit_undo_if_changed() {
+  if (ImGui::IsAnyItemActive() || snapshot_equals_current(g_last_committed)) {
+    return;
+  }
+  g_undo_stack.push_back(g_last_committed);
+  if (g_undo_stack.size() > 64) {
+    g_undo_stack.erase(g_undo_stack.begin());
+  }
+  g_redo_stack.clear();
+  g_last_committed = {g_steps, g_redlines};
+}
 
 void clear_step_selection() {
   g_selected_rows.clear();
@@ -41,6 +75,34 @@ void sync_step_selection() {
   if (g_sel_anchor >= (int)g_steps.size()) {
     g_sel_anchor = (int)g_steps.size() - 1;
   }
+}
+
+void undo_editor() {
+  if (g_undo_stack.empty()) {
+    return;
+  }
+  g_redo_stack.push_back({g_steps, g_redlines});
+  EditorSnapshot prev = g_undo_stack.back();
+  g_undo_stack.pop_back();
+  g_steps = std::move(prev.steps);
+  g_redlines = std::move(prev.redlines);
+  g_last_committed = {g_steps, g_redlines};
+  clear_step_selection();
+  sync_step_selection();
+}
+
+void redo_editor() {
+  if (g_redo_stack.empty()) {
+    return;
+  }
+  g_undo_stack.push_back({g_steps, g_redlines});
+  EditorSnapshot next = g_redo_stack.back();
+  g_redo_stack.pop_back();
+  g_steps = std::move(next.steps);
+  g_redlines = std::move(next.redlines);
+  g_last_committed = {g_steps, g_redlines};
+  clear_step_selection();
+  sync_step_selection();
 }
 
 int count_selected_steps() {
@@ -71,8 +133,8 @@ void copy_selected_steps() {
   }
 }
 
-void paste_copied_steps() {
-  if (g_step_clipboard.empty()) {
+void insert_steps_after_selection(const std::vector<autoseq_step_t> &src) {
+  if (src.empty()) {
     return;
   }
   sync_step_selection();
@@ -87,13 +149,37 @@ void paste_copied_steps() {
       break;
     }
   }
-  int n_paste = std::min((int)g_step_clipboard.size(), room);
-  g_steps.insert(g_steps.begin() + insert_pos, g_step_clipboard.begin(), g_step_clipboard.begin() + n_paste);
+  int n_paste = std::min((int)src.size(), room);
+  g_steps.insert(g_steps.begin() + insert_pos, src.begin(), src.begin() + n_paste);
   g_selected_rows.assign(g_steps.size(), 0u);
   for (int k = 0; k < n_paste; k++) {
     g_selected_rows[insert_pos + k] = 1u;
   }
   g_sel_anchor = insert_pos;
+}
+
+void paste_copied_steps() { insert_steps_after_selection(g_step_clipboard); }
+
+void duplicate_selected_steps() {
+  sync_step_selection();
+  std::vector<autoseq_step_t> dup;
+  for (size_t i = 0; i < g_steps.size(); i++) {
+    if (g_selected_rows[i]) {
+      dup.push_back(g_steps[i]);
+    }
+  }
+  insert_steps_after_selection(dup);
+}
+
+void delete_selected_steps() {
+  sync_step_selection();
+  for (int i = (int)g_steps.size() - 1; i >= 0; i--) {
+    if (g_selected_rows[i]) {
+      g_steps.erase(g_steps.begin() + i);
+      g_selected_rows.erase(g_selected_rows.begin() + i);
+    }
+  }
+  g_sel_anchor = -1;
 }
 
 const char *throttle_label(int idx) {
@@ -477,6 +563,7 @@ void autoseq_panel() {
   ensure_valve_choices();
   if (!g_initialized) {
     load_seq_file(g_seq_filename);
+    g_last_committed = {g_steps, g_redlines};
     g_initialized = true;
   }
 
@@ -587,14 +674,48 @@ void autoseq_panel() {
     // Steps Header
     sync_step_selection();
     int n_sel = count_selected_steps();
-    if (!locked && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() &&
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() &&
         !ImGui::GetIO().WantTextInput) {
-      if (ImGui::IsKeyDown(ImGuiMod_Ctrl) && ImGui::IsKeyPressed(ImGuiKey_C, false) && n_sel > 0) {
-        copy_selected_steps();
-      } else if (ImGui::IsKeyDown(ImGuiMod_Ctrl) && ImGui::IsKeyPressed(ImGuiKey_V, false) &&
-                 !g_step_clipboard.empty()) {
-        paste_copied_steps();
-        n_sel = count_selected_steps();
+      bool ctrl = ImGui::IsKeyDown(ImGuiMod_Ctrl);
+      bool shift = ImGui::IsKeyDown(ImGuiMod_Shift);
+      if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+        snprintf(g_io_status, sizeof(g_io_status), save_seq_file(g_seq_filename) ? "Saved" : "Save failed");
+      } else if (!locked) {
+        if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+          if (shift) {
+            redo_editor();
+          } else {
+            undo_editor();
+          }
+          n_sel = count_selected_steps();
+        } else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y, false)) {
+          redo_editor();
+          n_sel = count_selected_steps();
+        } else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_C, false) && n_sel > 0) {
+          copy_selected_steps();
+        } else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_X, false) && n_sel > 0) {
+          copy_selected_steps();
+          delete_selected_steps();
+          n_sel = 0;
+        } else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_V, false) && !g_step_clipboard.empty()) {
+          paste_copied_steps();
+          n_sel = count_selected_steps();
+        } else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_D, false) && n_sel > 0) {
+          duplicate_selected_steps();
+          n_sel = count_selected_steps();
+        } else if (ctrl && ImGui::IsKeyPressed(ImGuiKey_A, false) && !g_steps.empty()) {
+          g_selected_rows.assign(g_steps.size(), 1u);
+          g_sel_anchor = 0;
+          n_sel = (int)g_steps.size();
+        } else if ((ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)) &&
+                   n_sel > 0) {
+          delete_selected_steps();
+          n_sel = 0;
+        } else if (ImGui::IsKeyPressed(ImGuiKey_Escape, false) && n_sel > 0) {
+          clear_step_selection();
+          sync_step_selection();
+          n_sel = 0;
+        }
       }
     }
 
@@ -903,6 +1024,7 @@ void autoseq_panel() {
     ImGui::EndDisabled();
   }
   ImGui::EndChild();
+  commit_undo_if_changed();
 
   ImGui::SameLine();
 
