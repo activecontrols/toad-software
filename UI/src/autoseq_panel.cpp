@@ -21,10 +21,80 @@ struct ValveChoice {
 static std::vector<ValveChoice> g_valve_choices;
 static std::vector<autoseq_step_t> g_steps;
 static std::vector<autoseq_redline_t> g_redlines;
+static std::vector<uint8_t> g_selected_rows;
+static int g_sel_anchor = -1;
+static std::vector<autoseq_step_t> g_step_clipboard;
 static uint16_t g_last_flashed_crc = 0;
 static bool g_initialized = false;
 static char g_seq_filename[128] = "sequences/static_fire.seq";
 static char g_io_status[128] = "";
+
+void clear_step_selection() {
+  g_selected_rows.clear();
+  g_sel_anchor = -1;
+}
+
+void sync_step_selection() {
+  if (g_selected_rows.size() != g_steps.size()) {
+    g_selected_rows.resize(g_steps.size(), 0u);
+  }
+  if (g_sel_anchor >= (int)g_steps.size()) {
+    g_sel_anchor = (int)g_steps.size() - 1;
+  }
+}
+
+int count_selected_steps() {
+  int n = 0;
+  for (uint8_t sel : g_selected_rows) {
+    if (sel) {
+      n++;
+    }
+  }
+  return n;
+}
+
+void copy_selected_steps() {
+  sync_step_selection();
+  g_step_clipboard.clear();
+  std::string clip_txt;
+  char line[96];
+  for (size_t i = 0; i < g_steps.size(); i++) {
+    if (g_selected_rows[i]) {
+      const autoseq_step_t &s = g_steps[i];
+      g_step_clipboard.push_back(s);
+      snprintf(line, sizeof(line), "S,%u,%u,%u,%u,%.3f\n", s.t_ms, s.opcode, s.target, s.param_u8, s.val1);
+      clip_txt += line;
+    }
+  }
+  if (!clip_txt.empty()) {
+    ImGui::SetClipboardText(clip_txt.c_str());
+  }
+}
+
+void paste_copied_steps() {
+  if (g_step_clipboard.empty()) {
+    return;
+  }
+  sync_step_selection();
+  int room = AUTOSEQ_MAX_STEPS - (int)g_steps.size();
+  if (room <= 0) {
+    return;
+  }
+  int insert_pos = (int)g_steps.size();
+  for (int i = (int)g_selected_rows.size() - 1; i >= 0; i--) {
+    if (g_selected_rows[i]) {
+      insert_pos = i + 1;
+      break;
+    }
+  }
+  int n_paste = std::min((int)g_step_clipboard.size(), room);
+  g_steps.insert(g_steps.begin() + insert_pos, g_step_clipboard.begin(), g_step_clipboard.begin() + n_paste);
+  g_selected_rows.assign(g_steps.size(), 0u);
+  for (int k = 0; k < n_paste; k++) {
+    g_selected_rows[insert_pos + k] = 1u;
+  }
+  g_sel_anchor = insert_pos;
+}
 
 const char *throttle_label(int idx) {
   if (idx >= 0 && idx < 2 && pid_diagram.throttle_valves[idx].name != nullptr) {
@@ -148,6 +218,7 @@ bool load_seq_file(const char *path) {
   fclose(f);
   g_steps = steps;
   g_redlines = redlines;
+  clear_step_selection();
   return true;
 }
 
@@ -432,6 +503,7 @@ void autoseq_panel() {
   if (ImGui::Button("Clear")) {
     g_steps.clear();
     g_redlines.clear();
+    clear_step_selection();
     g_io_status[0] = '\0';
   }
   ImGui::EndDisabled();
@@ -445,6 +517,7 @@ void autoseq_panel() {
   if (ImGui::Button("Flash to Vehicle")) {
     std::stable_sort(g_steps.begin(), g_steps.end(),
                      [](const autoseq_step_t &a, const autoseq_step_t &b) { return a.t_ms < b.t_ms; });
+    clear_step_selection();
     send_autoseq_upload(g_steps.data(), (int)g_steps.size(), g_redlines.data(), (int)g_redlines.size(),
                         &g_last_flashed_crc);
   }
@@ -512,17 +585,53 @@ void autoseq_panel() {
     ImGui::BeginDisabled(locked);
 
     // Steps Header
+    sync_step_selection();
+    int n_sel = count_selected_steps();
+    if (!locked && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() &&
+        !ImGui::GetIO().WantTextInput) {
+      if (ImGui::IsKeyDown(ImGuiMod_Ctrl) && ImGui::IsKeyPressed(ImGuiKey_C, false) && n_sel > 0) {
+        copy_selected_steps();
+      } else if (ImGui::IsKeyDown(ImGuiMod_Ctrl) && ImGui::IsKeyPressed(ImGuiKey_V, false) &&
+                 !g_step_clipboard.empty()) {
+        paste_copied_steps();
+        n_sel = count_selected_steps();
+      }
+    }
+
     ImGui::Text("T+ Sequence Steps (%d/%d)", (int)g_steps.size(), AUTOSEQ_MAX_STEPS);
     ImGui::SameLine();
     if (ImGui::SmallButton("+ Add Step") && (int)g_steps.size() < AUTOSEQ_MAX_STEPS) {
       float next_t = g_steps.empty() ? 0.0f : (float)g_steps.back().t_ms * 1e-3f + 0.5f;
       uint8_t default_bit = g_valve_choices.empty() ? 0u : g_valve_choices[0].bit;
       g_steps.push_back(make_valve_step(next_t, default_bit, true));
+      g_selected_rows.push_back(0u);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Sort by T+")) {
       std::stable_sort(g_steps.begin(), g_steps.end(),
                        [](const autoseq_step_t &a, const autoseq_step_t &b) { return a.t_ms < b.t_ms; });
+      clear_step_selection();
+      sync_step_selection();
+      n_sel = 0;
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(n_sel == 0);
+    if (ImGui::SmallButton("Copy")) {
+      copy_selected_steps();
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("Copy selected rows (Ctrl+C)\nClick / Shift+Click / Ctrl+Click # to select");
+    }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(g_step_clipboard.empty() || (int)g_steps.size() >= AUTOSEQ_MAX_STEPS);
+    if (ImGui::SmallButton("Paste")) {
+      paste_copied_steps();
+      n_sel = count_selected_steps();
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+      ImGui::SetTooltip("Paste %d copied row(s) after selection (Ctrl+V)", (int)g_step_clipboard.size());
     }
 
     static const char *kOpNames[] = {"VALVE", "THROTTLE", "SPARK", "CHECK"};
@@ -533,7 +642,7 @@ void autoseq_panel() {
                              ImGuiTableFlags_SizingStretchProp;
     if (ImGui::BeginTable("SeqStepsTable", 6, tflags, ImVec2(0.0f, steps_h))) {
       ImGui::TableSetupScrollFreeze(0, 1);
-      ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 24.0f);
+      ImGui::TableSetupColumn("#", ImGuiTableColumnFlags_WidthFixed, 32.0f);
       ImGui::TableSetupColumn("T+ (s)", ImGuiTableColumnFlags_WidthFixed, 64.0f);
       ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 108.0f);
       ImGui::TableSetupColumn("Target / Sensor", ImGuiTableColumnFlags_WidthStretch, 0.95f);
@@ -544,6 +653,7 @@ void autoseq_panel() {
       int remove_idx = -1;
       for (int i = 0; i < (int)g_steps.size(); i++) {
         autoseq_step_t &s = g_steps[i];
+        bool is_sel = (g_selected_rows[i] != 0u);
         ImGui::PushID(i);
         ImGui::TableNextRow();
 
@@ -552,11 +662,43 @@ void autoseq_panel() {
         } else if ((st.state == SEQ_ABORTING || st.state == SEQ_ABORTED) &&
                    st.abort_reason == ABORT_CHECK_FAIL && i == (int)st.abort_trigger_idx) {
           ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(160, 30, 30, 150));
+        } else if (is_sel) {
+          ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(45, 95, 165, 95));
         }
 
-        // Col 0: #
+        // Col 0: # (Click / Shift+Click / Ctrl+Click to select rows for Copy/Paste)
         ImGui::TableSetColumnIndex(0);
-        ImGui::Text("%d", i + 1);
+        char row_lbl[16];
+        snprintf(row_lbl, sizeof(row_lbl), "%d##sel", i + 1);
+        if (ImGui::Selectable(row_lbl, is_sel, ImGuiSelectableFlags_None)) {
+          const ImGuiIO &io = ImGui::GetIO();
+          if (io.KeyShift && g_sel_anchor >= 0 && g_sel_anchor < (int)g_steps.size()) {
+            if (!io.KeyCtrl) {
+              std::fill(g_selected_rows.begin(), g_selected_rows.end(), 0u);
+            }
+            int lo = std::min(g_sel_anchor, i);
+            int hi = std::max(g_sel_anchor, i);
+            for (int r = lo; r <= hi; r++) {
+              g_selected_rows[r] = 1u;
+            }
+          } else if (io.KeyCtrl) {
+            g_selected_rows[i] = is_sel ? 0u : 1u;
+            g_sel_anchor = i;
+          } else {
+            bool was_sole = is_sel && (n_sel == 1);
+            std::fill(g_selected_rows.begin(), g_selected_rows.end(), 0u);
+            if (!was_sole) {
+              g_selected_rows[i] = 1u;
+              g_sel_anchor = i;
+            } else {
+              g_sel_anchor = -1;
+            }
+          }
+          n_sel = count_selected_steps();
+        }
+        if (ImGui::IsItemHovered()) {
+          ImGui::SetTooltip("Click / Shift+Click / Ctrl+Click to select rows");
+        }
 
         // Col 1: T+ (s)
         ImGui::TableSetColumnIndex(1);
@@ -668,6 +810,14 @@ void autoseq_panel() {
       }
       if (remove_idx >= 0) {
         g_steps.erase(g_steps.begin() + remove_idx);
+        if (remove_idx < (int)g_selected_rows.size()) {
+          g_selected_rows.erase(g_selected_rows.begin() + remove_idx);
+        }
+        if (g_sel_anchor == remove_idx) {
+          g_sel_anchor = -1;
+        } else if (g_sel_anchor > remove_idx) {
+          g_sel_anchor--;
+        }
       }
       ImGui::EndTable();
     }
