@@ -1,4 +1,5 @@
 #include "Arduino.h"
+#include "minicoro.h"
 #include "sitl_hardware.h"
 #include "stdio.h"
 
@@ -32,6 +33,7 @@ void HardwareSerialMock::begin(unsigned long baudrate, uint16_t config) {
 void HardwareSerialMock::end() {}
 
 int HardwareSerialMock::available() {
+  mco_yield(mco_running()); // yield to give peripherals time to send us data
   return bus->rx_data.size();
 }
 

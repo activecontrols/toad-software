@@ -1,4 +1,5 @@
 #include "fdcan_toad.h"
+#include "minicoro.h"
 #include "sitl_hardware.h"
 
 CAN::CAN(uint32_t tx_pin, uint32_t rx_pin) {
@@ -20,6 +21,7 @@ bool CAN::begin(CanBitRate bit_rate) {
 }
 
 size_t CAN::available(void) {
+  mco_yield(mco_running()); // yield to give peripherals time to send us data
   return hfdcan.bus->rx_data.size();
 }
 
