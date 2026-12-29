@@ -20,12 +20,13 @@ struct msg_t
 };
 bool begin(void);
 bool configure(const char *settings_fp);
+bool bus_on(void);
 
 enum class poll_status_t
 {
     NO_CHANGE,
     NEW_BUS_MSG,
-    NEW_INFO_MSG
+    NEW_STATUS_MSG
 };
 poll_status_t poll(void);
 

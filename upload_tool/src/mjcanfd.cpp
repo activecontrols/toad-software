@@ -100,7 +100,7 @@ bool read_hex(const char **data, void *out, unsigned int max_size,
     bytes_written = 0;
     while ((max_size) && (**data))
     {
-        char c_high = (**(data++));
+        char c_high = (*((*data)++));
 
         // break on space (but skip it) or if next character is null terminator
         if ((c_high == ' ') || (**data == 0))
@@ -108,7 +108,7 @@ bool read_hex(const char **data, void *out, unsigned int max_size,
             break;
         }
 
-        char c_low = (**(data++));
+        char c_low = (*((*data)++));
 
         if (c_low == ' ')
         {
@@ -132,59 +132,62 @@ bool read_hex(const char **data, void *out, unsigned int max_size,
 
 poll_status_t poll(void)
 {
-    if (serial.available())
+    if (!serial.available())
     {
-        char c;
-        serial.read(&c, sizeof(c));
+        return poll_status_t::NO_CHANGE;
+    }
 
-        if (c == '\r')
+    char c;
+    serial.read(&c, sizeof(c));
+
+    if (c == '\r')
+    {
+        return poll_status_t::NO_CHANGE;
+    }
+
+    if (c == '\n')
+    {
+        // current_msg contains a new message
+        last_message = current_msg;
+        current_msg.clear();
+
+        const char *msg_str = last_message.c_str();
+        uint16_t id_big_endian;
+        uint8_t data[sizeof(msg_t::data)];
+
+        if ((last_message.length() > 4) && (strncmp(msg_str, "rcv ", 4) == 0))
         {
-            return poll_status_t::NO_CHANGE;
-        }
+            unsigned int bytes_written = 0;
 
-        if (c == '\n')
-        {
-            // current_msg contains a new message
-            last_message = current_msg;
-            current_msg.clear();
+            msg_str += 4; // skip past the "rcv "
+            read_hex(&msg_str, &id_big_endian, sizeof(id_big_endian),
+                     bytes_written);
+            read_hex(&msg_str, data, sizeof(data), bytes_written);
 
-            const char *msg_str = last_message.c_str();
-            uint16_t id_big_endian;
-            uint8_t data[sizeof(msg_t::data)];
+            // big to little endian
+            uint16_t id_little_endian =
+                ((id_big_endian << 8) & 0xFF) | ((id_big_endian >> 8) & 0xFF);
+            receive_queue.push(msg_t(id_little_endian, bytes_written, data));
 
-            if ((last_message.length() > 4) &&
-                (strncmp(msg_str, "rcv ", 4) == 0))
-            {
-                unsigned int bytes_written = 0;
-                read_hex(&msg_str, &id_big_endian, sizeof(id_big_endian),
-                         bytes_written);
-                read_hex(&msg_str, data, sizeof(data), bytes_written);
-
-                // big to little endian
-                uint16_t id_little_endian = ((id_big_endian << 8) & 0xFF) |
-                                            ((id_big_endian >> 8) & 0xFF);
-                receive_queue.push(
-                    msg_t(id_little_endian, bytes_written, data));
-
-                return poll_status_t::NEW_BUS_MSG;
-            }
-            else
-            {
-                return poll_status_t::NEW_INFO_MSG;
-            }
+            return poll_status_t::NEW_BUS_MSG;
         }
         else
         {
-            current_msg += c;
+            return poll_status_t::NEW_STATUS_MSG;
         }
     }
+    else
+    {
+        current_msg += c;
+    }
+
     return poll_status_t::NO_CHANGE;
 }
 
 static std::string receive_status(unsigned long timeout_ms)
 {
     auto start = std::chrono::steady_clock::now();
-    while (poll() != poll_status_t::NEW_INFO_MSG)
+    while (poll() != poll_status_t::NEW_STATUS_MSG)
     {
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start);
@@ -194,9 +197,9 @@ static std::string receive_status(unsigned long timeout_ms)
         }
     }
 
-    #if defined(DEBUG)
+#if defined(DEBUG)
     printf("STATUS: %s\n", last_message.c_str());
-    #endif
+#endif
     return last_message;
 }
 
@@ -255,5 +258,14 @@ bool read(msg_t &out, unsigned long timeout_ms)
     out = receive_queue.front();
     receive_queue.pop();
     return true;
+}
+
+bool bus_on(void)
+{
+    serial.print("can on\n");
+
+    auto response = receive_status();
+
+    return response == "OK";
 }
 }; // namespace MJCanFD
