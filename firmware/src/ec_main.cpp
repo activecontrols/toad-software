@@ -13,6 +13,7 @@
 #include "ThrottleValves.h"
 #include "ValveController.h"
 #include "fdcan_toad.h"
+#include "toad_telemetry.h"
 
 // shared interfaces
 CommsSerial_t<USBSerial> USB_CommsSerial;
@@ -87,6 +88,12 @@ void loop() {
 // TODO - these?
 #define STARTING_VALVE_ANGLE_OX 30
 #define STARTING_VALVE_ANGLE_FU 30
+#define TELEMETRY_INTERVAL_US 100000
+
+struct flight_frame_t {
+  gnc_telemetry_t gnc;
+  ec_telemetry_t ec;
+};
 
 void flight_loop() {
   kill_flag = false;
@@ -99,6 +106,7 @@ void flight_loop() {
   TVC_Actuators::set_angles_pitch_yaw(0.0, 0.0);
   RCS::close();
 
+  unsigned long last_telemetry = micros();
   unsigned long last_loop_us = micros();
   while (true) {
     while (CommsSerial.available()) {
@@ -124,6 +132,14 @@ void flight_loop() {
       ThrottleValves::set_angles_ox_fu(vco.ox_angle, vco.fu_angle);
       TVC_Actuators::set_angles_pitch_yaw(tvc_pitch, tvc_yaw);
       RCS::update_rcs_valves(rcs_force);
+    }
+
+    if (micros() - last_telemetry > TELEMETRY_INTERVAL_US) {
+      last_telemetry = micros();
+      flight_frame_t ff;
+      ff.ec.pts = pt_readings;
+      ff.ec.tcs = tc_readings;
+      CommandRouter::send_command("tr", ff);
     }
 
     // target 1KHz flight loop
