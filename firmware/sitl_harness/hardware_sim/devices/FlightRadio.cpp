@@ -8,7 +8,7 @@
 #define FLIGHT_RADIO_TX_PORT 8001 // tx to localhost::9001
 
 namespace FlightRadio {
-void flight_radio_coro(mco_coro *co) {
+void flight_radio_task(mco_coro *co) {
   UDP_Socket::socket_handle_t sock = UDP_Socket::open_socket(FLIGHT_RADIO_RX_PORT);
 
   while (true) {

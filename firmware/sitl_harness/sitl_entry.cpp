@@ -19,7 +19,7 @@ int sitl_entry() {
   UDP_Socket::init();
 
   mco_desc desc_ec_coro = mco_desc_init(ec_task, 0);
-  mco_desc desc_serial_coro = mco_desc_init(FlightRadio::flight_radio_coro, 0);
+  mco_desc desc_serial_coro = mco_desc_init(FlightRadio::flight_radio_task, 0);
 
   mco_coro *ec_coro;
   if (mco_create(&ec_coro, &desc_ec_coro) != MCO_SUCCESS) {
