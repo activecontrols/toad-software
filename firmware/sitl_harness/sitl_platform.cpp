@@ -65,6 +65,7 @@ int send_socket(socket_handle_t socket, const char *buffer, size_t buffer_size, 
   dest.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
   int sent = sendto((SOCKET)socket.socket, buffer, (int)buffer_size, 0, (sockaddr *)&dest, sizeof(dest));
+  printf("Sending %d bytes.", sent);
 
   if (sent == SOCKET_ERROR) {
     int error = WSAGetLastError();

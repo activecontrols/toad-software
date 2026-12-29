@@ -10,10 +10,6 @@
 void ec_task(mco_coro *co) {
   setup();
 
-  for (char c : "print_pt\n") {
-    SITL_Hardware::UART_USB.rx_data.push(c);
-  }
-
   while (true) {
     loop();
   }

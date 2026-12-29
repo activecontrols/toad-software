@@ -5,8 +5,6 @@
 #include "ui.h"
 #include "ui_components.h"
 
-char concat_msg_buf[1024];
-
 void fsw_avi_panel() {
   ImGui::Begin(FSW_AVI_PANEL);
 
@@ -56,7 +54,7 @@ void fsw_avi_panel() {
     printf("You entered: %s\n", "k");
   }
 
-  ImGui::InputTextMultiline("##serial_output", concat_msg_buf, IM_ARRAYSIZE(concat_msg_buf), ImVec2(800, 100),
+  ImGui::InputTextMultiline("##serial_output", concat_msg_buf, IM_ARRAYSIZE(concat_msg_buf), ImVec2(800, 400),
                             ImGuiInputTextFlags_ReadOnly);
 
   // autoscroll code - // TODO - only enable if autoscroll enabled

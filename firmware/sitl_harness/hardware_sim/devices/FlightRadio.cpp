@@ -21,10 +21,20 @@ void flight_radio_coro(mco_coro *co) {
         SITL_Hardware::UART_USB.rx_data.push(buffer[i]);
     }
 
+    int send_pos = 0;
     while (SITL_Hardware::UART_USB.tx_data.size() > 0) {
-      printf("%c", SITL_Hardware::UART_USB.tx_data.front());
-      UDP_Socket::send_socket(sock, &SITL_Hardware::UART_USB.tx_data.front(), 1, FLIGHT_RADIO_TX_PORT);
+      buffer[send_pos] = SITL_Hardware::UART_USB.tx_data.front();
+      send_pos += 1;
       SITL_Hardware::UART_USB.tx_data.pop();
+
+      if (send_pos == sizeof(buffer)) {
+        UDP_Socket::send_socket(sock, buffer, sizeof(buffer), FLIGHT_RADIO_TX_PORT);
+        send_pos = 0;
+      }
+    }
+
+    if (send_pos > 0) {
+      UDP_Socket::send_socket(sock, buffer, send_pos, FLIGHT_RADIO_TX_PORT);
     }
     mco_yield(mco_running());
   }
