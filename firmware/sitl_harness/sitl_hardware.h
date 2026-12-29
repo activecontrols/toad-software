@@ -2,6 +2,7 @@
 #include "Async_Bus.h"
 #include "SPI_Device.h"
 #include "ec_pins.h"
+#include "pt_calibration.h"
 #include <array>
 
 // device sims
@@ -27,12 +28,12 @@ inline CAN_Bus FDCAN2(PIN_CAN_TVC_RX, PIN_CAN_TVC_TX);
 
 inline std::array CANs = {&FDCAN1, &FDCAN2};
 
-inline ADS131M02_Sim PT_Board_1_2(PIN_PT_BOARD_1_2_CS);
-inline ADS131M02_Sim PT_Board_3_4(PIN_PT_BOARD_3_4_CS);
-inline ADS131M02_Sim PT_Board_5_6(PIN_PT_BOARD_5_6_CS);
-inline ADS131M02_Sim PT_Board_7_8(PIN_PT_BOARD_7_8_CS);
-inline ADS131M02_Sim PT_Board_9_10(PIN_PT_BOARD_9_10_CS);
-inline ADS131M02_Sim PT_Board_11_12(PIN_PT_BOARD_11_12_CS);
+inline ADS131M02_Sim PT_Board_1_2(PIN_PT_BOARD_1_2_CS, PT_CALIBRATION(1), PT_CALIBRATION(2));
+inline ADS131M02_Sim PT_Board_3_4(PIN_PT_BOARD_3_4_CS, PT_CALIBRATION(3), PT_CALIBRATION(4));
+inline ADS131M02_Sim PT_Board_5_6(PIN_PT_BOARD_5_6_CS, PT_CALIBRATION(5), PT_CALIBRATION(6));
+inline ADS131M02_Sim PT_Board_7_8(PIN_PT_BOARD_7_8_CS, PT_CALIBRATION(7), PT_CALIBRATION(8));
+inline ADS131M02_Sim PT_Board_9_10(PIN_PT_BOARD_9_10_CS, PT_CALIBRATION(9), PT_CALIBRATION(10));
+inline ADS131M02_Sim PT_Board_11_12(PIN_PT_BOARD_11_12_CS, PT_CALIBRATION(11), PT_CALIBRATION(12));
 
 inline MAX31856_Sim TC_Chip_1(PIN_TC_CHIP_1_CS);
 inline MAX31856_Sim TC_Chip_2(PIN_TC_CHIP_2_CS);

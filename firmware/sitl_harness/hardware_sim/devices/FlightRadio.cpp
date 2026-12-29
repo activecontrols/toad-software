@@ -4,8 +4,8 @@
 #include "sitl_platform.h"
 #include "stdio.h"
 
-#define FLIGHT_RADIO_RX_PORT 8000 // rx from localhost::9000
-#define FLIGHT_RADIO_TX_PORT 8001 // tx to localhost::9001
+#define FLIGHT_RADIO_RX_PORT 8000 // rx from localhost::8000
+#define FLIGHT_RADIO_TX_PORT 8001 // tx to localhost::8001
 
 namespace FlightRadio {
 void flight_radio_task(mco_coro *co) {
