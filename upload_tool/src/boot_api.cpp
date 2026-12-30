@@ -68,6 +68,18 @@ bool bank1_erase(void)
     return true;
 }
 
+bool write_unprotect(void)
+{
+    static constexpr uint8_t command[3] = {MOSI_SOF, 0x73, 0x8C};
+
+    ExitOnFail(Prog_API::spi_transfer(command, nullptr, sizeof(command)));
+
+    ExitOnFail(get_ack());
+    ExitOnFail(get_ack());
+
+    return true;
+}
+
 bool sync_frame(void)
 {
     uint8_t res = 0;

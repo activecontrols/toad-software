@@ -9,7 +9,7 @@ Serial serial;
 
 bool test(void)
 {
-    ExitOnFail(serial.open("/dev/ttyACM0"));
+    ExitOnFail(serial.open("/dev/ttyACM1"));
 
     ExitOnFail(MJCanFD::begin());
 

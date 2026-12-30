@@ -214,6 +214,7 @@ struct fdcan_size_t {
 };
 
 // Returns the FDCAN size information for the provided struct
+// This factors in the fact that we prepend the data with the command id, which is a static field in each struct
 template <typename T> constexpr fdcan_size_t fdcan_size_of() {
   // Add 1 because the cmd field takes one byte but is declared static in every struct
   constexpr size_t size = (std::is_empty_v<T> ? 0 : sizeof(T)) + 1;

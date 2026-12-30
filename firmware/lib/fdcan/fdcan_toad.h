@@ -52,7 +52,7 @@ public:
   int write_fd(const fd_msg_t &msg);
 
   // Take the next received frame (classic or FD) out of the receive FIFO.
-  // Returns true and fills msg if a frame was waiting, false if not.
+  // Returns the received frame, or an empty frame if no messages were waiting in the FIFO.
   fd_msg_t read_fd(void);
 
   // Initialize with full control over the settings.

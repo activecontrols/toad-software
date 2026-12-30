@@ -1,7 +1,7 @@
 # Compiler and flags
 CXX      := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -O0 -g
-CPPFLAGS := -MMD -MP -I./include -DDEBUG
+CPPFLAGS := -MMD -MP -I./include
 LDFLAGS  := -lserialport
 
 # Directories and files

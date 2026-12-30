@@ -34,7 +34,7 @@
 CommsSerial_t<USBSerial> USB_CommsSerial;
 CommsSerial_t<Uart> HW_CommsSerial(PIN_HW_COMM_SERIAL_RX, PIN_HW_COMM_SERIAL_TX);
 CommsSerial_t<Uart> HW_FallbackSerial(PIN_HW_FALLBACK_SERIAL_RX, PIN_HW_FALLBACK_SERIAL_TX);
-CAN can_gse;
+CAN can_gse(PIN_CAN_GSE_TX, PIN_CAN_GSE_RX);
 
 SPIClass Prog_SPI(PIN_PROG_SPI_MOSI, PIN_PROG_SPI_MISO, PIN_PROG_SPI_SCK);
 
@@ -93,8 +93,18 @@ void setup() {
   pinMode(PIN_PROG_ID, INPUT);
   prog_type = (digitalRead(PIN_PROG_ID) == PROG_ID_FLIGHT_CONTROLLER) ? PROG_FLIGHT_CONTROLLER : PROG_ENGINE_CONTROLLER;
 
-
   delay(3000);
+
+  CommandRouter::begin();
+
+  if (!can_begin())
+  {
+    for (;;)
+    {
+      CommsSerial.println("can_begin() failed");
+      delay(1000);
+    }
+  }
 
   if (prog_type == PROG_FLIGHT_CONTROLLER) {
     CommsSerial.println("Flight Controller Programmer Started!");
@@ -106,7 +116,6 @@ void setup() {
     my_can_id = CAN_ID_ENGINE_PROG;
   }
 
-  CommandRouter::begin();
   CommandRouter::add(reset_h7, "reset_h7");
   CommandRouter::add(enter_bootloader_cmd, "enter_bootloader_cmd");
   CommandRouter::add(serial_tool_cmd, "tool_cmd");
@@ -136,7 +145,7 @@ bool enter_bootloader() {
   reset_h7();
 
   // AN2606[322] - max frequency is 8MHz
-  Prog_SPI.beginTransaction(SPISettings(8000000, MSBFIRST, SPI_MODE0));
+  Prog_SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
   digitalWrite(PIN_PROG_SPI_CS, LOW);
 
   prog_state = prog_state_t::BOOTLOADER;
@@ -171,7 +180,7 @@ bool read_with_timeout(uint8_t *out, size_t count, uint32_t timeout_ms = 250) {
   return true;
 }
 
-void handle_cmd(uint8_t cmd_id, uint8_t* data, uint8_t len)
+void handle_cmd(uint8_t cmd_id, const uint8_t* data, uint8_t len)
 {
   switch (cmd_id)
   {
@@ -251,9 +260,29 @@ void loop() {
   {
     CommandRouter::receive_byte(CommsSerial.read());
   }
+
+  while (can_gse.available())
+  {
+    CAN::fd_msg_t msg = can_gse.read_fd();
+
+    uint32_t my_id = (prog_type == PROG_FLIGHT_CONTROLLER) ? CAN_ID_FLIGHT_PROG : CAN_ID_ENGINE_PROG;
+    if (msg.id != my_id) continue;
+    if (msg.data_length == 0) continue; // shouldn't happen - every message must at least contain a command id
+
+    uint8_t cmd_id = msg.data[0];
+
+    current_command_source = command_source_t::CAN;
+
+    handle_cmd(cmd_id, msg.data + 1, msg.data_length - 1);
+
+    current_command_source = command_source_t::HOST_SERIAL;
+  }
 }
 
 template <typename T> bool reply(T data) {
+  constexpr fdcan_size_t data_size = fdcan_size_of<T>();
+  static_assert(data_size.can_size <= 64);
+
   if (current_command_source == command_source_t::HOST_TOOL) {
     // send length[1], cmd_id[1], data to host over serial
     CommsSerial.write(static_cast<uint8_t>(sizeof(T)));
@@ -264,7 +293,18 @@ template <typename T> bool reply(T data) {
     CommsSerial.write(reinterpret_cast<uint8_t*>(&data), sizeof(T));
     return true;
   }
-  // todo: transmit over CAN if that was the source of the command
+  else if (current_command_source == command_source_t::CAN)
+  {
+    CAN::fd_msg_t msg;
+    msg.id = CAN_ID_GSE;
+    msg.data_length = data_size.can_size;
+    msg.data[0] = T::cmd_id;
+    memcpy(msg.data + 1, &data, msg.data_length - 1);
+
+    can_gse.write_fd(msg);
+
+    return true;
+  }
 
   return true;
 }
@@ -308,6 +348,7 @@ bool can_begin()
 
     CommandRouter::add([]() { can_gse.cmd_fdcan_send_test(); }, "can_gse_send_test_fd");
     CommandRouter::add([]() { can_gse.cmd_fdcan_receive_test(); }, "can_gse_receive_test_fd");
+    return true;
   }
   return false;
 }

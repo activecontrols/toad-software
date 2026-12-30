@@ -67,7 +67,7 @@ template <typename T> bool send_command(T cmd = {})
     else if (cmd_medium == medium_t::MJCANFD)
     {
         MJCanFD::msg_t msg = {};
-        msg.id = CAN_ID_ENGINE_PROG;
+        msg.id = CAN_ID_ENGINE_PROG; // todo switch based on EC/FC prog
         msg.len = 1 + sizeof(cmd);
         msg.data[0] = T::cmd_id;
 

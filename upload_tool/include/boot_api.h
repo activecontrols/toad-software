@@ -8,6 +8,7 @@ Bootloader API
 namespace Boot_API
 {
 bool bank1_erase(void);
+bool write_unprotect(void);
 bool sync_frame(void);
 
 // RM[22] - addr must be 16-bit aligned

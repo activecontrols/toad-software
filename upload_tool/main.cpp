@@ -30,6 +30,13 @@ int main(int argc, char *argv[])
         return -1;
     }
 
+    if (!serial.open(argv[2]))
+    {
+        std::cerr << "Failed to open serial port: '" << argv[2] << "'"
+                  << std::endl;
+        return -1;
+    }
+
     if (strcmp(argv[1], "USB") == 0)
     {
         Prog_API::cmd_medium = Prog_API::medium_t::USB;
@@ -48,6 +55,12 @@ int main(int argc, char *argv[])
             std::cerr << "MJCanFD failed to configure()" << std::endl;
             return -1;
         }
+
+        if (!MJCanFD::bus_on())
+        {
+            std::cerr << "MJCanFD failed to enter BusOn state" << std::endl;
+            return -1;
+        }
     }
     else
     {
@@ -61,14 +74,7 @@ int main(int argc, char *argv[])
     if (f == nullptr)
     {
         std::cerr << "Error: '" << argv[3] << "' not found" << std::endl;
-        return -1;
-    }
-
-    if (!serial.open(argv[2]))
-    {
-        std::cerr << "Failed to open serial port: '" << argv[2] << "'"
-                  << std::endl;
-        fclose(f);
+        serial.close();
         return -1;
     }
 
@@ -99,6 +105,12 @@ bool program(FILE *f)
     ExitOnFail(Boot_API::sync_frame());
 
     std::cout << "SYNC frame achieved!" << std::endl;
+
+    std::cout << "Removing write protection" << std::endl;
+    
+    ExitOnFail(Boot_API::write_unprotect());
+
+    std::cout << "Write protection removed" << std::endl;
 
     std::cout << "Erasing bank 1" << std::endl;
 
