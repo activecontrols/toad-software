@@ -2,9 +2,9 @@
 
 #include "CommandRouter.h"
 #include "CommsSerial.h"
+#include "fdcan_toad.h"
 #include "prog_pins.h"
 #include "toad_can_bus.h"
-#include "fdcan_toad.h"
 
 // TODO after rebasing - include fdcan_toad.h instead
 #include <api/CanMsg.h>
@@ -30,6 +30,9 @@
     }                        \
     (dest) = x.value();      \
   } while (0)
+
+constexpr uint8_t ACK = 0x79;
+constexpr uint8_t NACK = 0x1F;
 
 CommsSerial_t<USBSerial> USB_CommsSerial;
 CommsSerial_t<Uart> HW_CommsSerial(PIN_HW_COMM_SERIAL_RX, PIN_HW_COMM_SERIAL_TX);
@@ -97,10 +100,8 @@ void setup() {
 
   CommandRouter::begin();
 
-  if (!can_begin())
-  {
-    for (;;)
-    {
+  if (!can_begin()) {
+    for (;;) {
       CommsSerial.println("can_begin() failed");
       delay(1000);
     }
@@ -180,56 +181,87 @@ bool read_with_timeout(uint8_t *out, size_t count, uint32_t timeout_ms = 250) {
   return true;
 }
 
-void handle_cmd(uint8_t cmd_id, const uint8_t* data, uint8_t len)
-{
-  switch (cmd_id)
-  {
-    case msg_reset_t::cmd_id:
-      reset_h7();
-      reply_success(); // there is no failure mode here
-      break;
+void get_ack(void) {
+  Prog_SPI.transfer(0x00);
 
-    case msg_enter_bootloader_t::cmd_id:
-      if (enter_bootloader())
-      {
+  // note - the app note does not specify a timeout, I impose 10 second timeout
+  unsigned long start_time = millis();
+
+  for (;;) {
+    if (millis() - start_time > 10000) {
+      static constexpr char err_txt[] = "get_ack timed out";
+      reply_error<msg_error_t::FAIL, err_txt>();
+      break;
+    }
+
+    uint8_t x = Prog_SPI.transfer(0x00);
+
+    if ((x == ACK) || (x == NACK)) {
+      Prog_SPI.transfer(ACK);
+
+      if (x == ACK) {
         reply_success();
-      }
-      else
-      {
-        // This branch shouldn't be possible here - todo get rid of this branch
-        static constexpr char err_txt[] = "Enter bootloader failed";
+      } else {
+        static constexpr char err_txt[] = "received NACK";
         reply_error<msg_error_t::FAIL, err_txt>();
       }
+
       break;
-
-    case msg_reset_into_app_t::cmd_id:
-      exit_bootloader();
-      reply_success();
-      break;
-
-    case msg_spi_transfer_t::cmd_id:
-      msg_spi_transfer_t command_data = {};
-      memcpy(&command_data, data, sizeof(command_data));
-
-      msg_spi_response_t response_data = {};
-      response_data.len = command_data.len;
-
-      for (uint8_t i = 0; i < command_data.len; ++i)
-      {
-        response_data.data[i] = Prog_SPI.transfer(command_data.data[i]);
-      }
-
-      reply(response_data);
-      break;
-  };
+    }
+  }
 }
 
+void handle_cmd(uint8_t cmd_id, const uint8_t *data, uint8_t len) {
+  switch (cmd_id) {
+  case msg_reset_t::cmd_id: {
+    reset_h7();
+    reply_success(); // there is no failure mode here
+    break;
+  }
+
+  case msg_enter_bootloader_t::cmd_id: {
+    if (enter_bootloader()) {
+      reply_success();
+    } else {
+      // This branch shouldn't be possible here - todo get rid of this branch
+      static constexpr char err_txt[] = "Enter bootloader failed";
+      reply_error<msg_error_t::FAIL, err_txt>();
+    }
+    break;
+  }
+
+  case msg_reset_into_app_t::cmd_id: {
+    exit_bootloader();
+    reply_success();
+    break;
+  }
+
+  case msg_spi_transfer_t::cmd_id: {
+    msg_spi_transfer_t command_data = {};
+    memcpy(&command_data, data, sizeof(command_data));
+
+    msg_spi_response_t response_data = {};
+    response_data.len = command_data.len;
+
+    for (uint8_t i = 0; i < command_data.len; ++i) {
+      response_data.data[i] = Prog_SPI.transfer(command_data.data[i]);
+    }
+
+    reply(response_data);
+    break;
+  }
+
+  case msg_get_ack_t::cmd_id: {
+    get_ack();
+    break;
+  }
+  };
+}
 
 void serial_tool_cmd() {
 
   // f returns early (false) only when there is a timeout
-  auto f = []() -> bool
-  {
+  auto f = []() -> bool {
     uint8_t len;
     ExitOnFail(read_with_timeout(&len, 1));
 
@@ -246,8 +278,7 @@ void serial_tool_cmd() {
 
   current_command_source = command_source_t::HOST_TOOL;
 
-  if (!f())
-  {
+  if (!f()) {
     static constexpr char default_err[] = "ERROR: timed out";
     reply_error<msg_error_t::FAIL, default_err>();
   }
@@ -256,18 +287,18 @@ void serial_tool_cmd() {
 }
 
 void loop() {
-  while (CommsSerial.available())
-  {
+  while (CommsSerial.available()) {
     CommandRouter::receive_byte(CommsSerial.read());
   }
 
-  while (can_gse.available())
-  {
+  while (can_gse.available()) {
     CAN::fd_msg_t msg = can_gse.read_fd();
 
     uint32_t my_id = (prog_type == PROG_FLIGHT_CONTROLLER) ? CAN_ID_FLIGHT_PROG : CAN_ID_ENGINE_PROG;
-    if (msg.id != my_id) continue;
-    if (msg.data_length == 0) continue; // shouldn't happen - every message must at least contain a command id
+    if (msg.id != my_id)
+      continue;
+    if (msg.data_length == 0)
+      continue; // shouldn't happen - every message must at least contain a command id
 
     uint8_t cmd_id = msg.data[0];
 
@@ -290,11 +321,9 @@ template <typename T> bool reply(T data) {
 
     // Note: sizeof() evaluates to 1 for empty structs; this is fine as long as host side also looks for 1 byte when
     // receiving an empty struct
-    CommsSerial.write(reinterpret_cast<uint8_t*>(&data), sizeof(T));
+    CommsSerial.write(reinterpret_cast<uint8_t *>(&data), sizeof(T));
     return true;
-  }
-  else if (current_command_source == command_source_t::CAN)
-  {
+  } else if (current_command_source == command_source_t::CAN) {
     CAN::fd_msg_t msg;
     msg.id = CAN_ID_GSE;
     msg.data_length = data_size.can_size;
@@ -333,16 +362,14 @@ bool reply_success() // send empty SUCCESS error to host
   return reply_error<msg_error_t::SUCCESS, text>();
 }
 
-bool can_begin()
-{
+bool can_begin() {
   CAN::config_t config = {};
 
   config.data_bit_rate = 1'000'000;
   config.frame_format = FDCAN_FRAME_FD_BRS;
   config.mode = FDCAN_MODE_NORMAL;
   config.nominal_bit_rate = CanBitRate::BR_500k;
-  if (can_gse.begin(config))
-  {
+  if (can_gse.begin(config)) {
     CommandRouter::add([]() { can_gse.cmd_can_send_test(); }, "can_gse_send_test");
     CommandRouter::add([]() { can_gse.cmd_can_receive_test(); }, "can_gse_receive_test");
 

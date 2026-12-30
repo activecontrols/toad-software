@@ -132,6 +132,27 @@ bool enter_app(void)
     return true;
 }
 
+bool get_ack(void)
+{
+    ExitOnFail(send_command<msg_get_ack_t>());
+
+    ExitOnFail(receive_frame());
+
+    // G4 is expected to respond with msg_error_t
+    ExitOnFail(recv_id == msg_error_t::cmd_id);
+
+    msg_error_t err = convert_frame<msg_error_t>();
+
+    if (err.code != msg_error_t::SUCCESS)
+    {
+        print_error(err);
+
+        return false;
+    }
+
+    return true;
+}
+
 bool spi_transfer(const uint8_t *mosi, uint8_t *miso, size_t len)
 {
     size_t idx = 0;
@@ -220,7 +241,7 @@ bool receive_frame(void)
     {
         MJCanFD::msg_t msg = {};
 
-        ExitMsgOnFail(MJCanFD::read(msg), TIMED_OUT_MSG);
+        ExitMsgOnFail(MJCanFD::read(msg, 10000), TIMED_OUT_MSG);
 
         ExitOnFail(msg.len != 0);
 
@@ -235,6 +256,5 @@ bool receive_frame(void)
         return false;
     }
 }
-
 
 } // namespace Prog_API

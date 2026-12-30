@@ -28,9 +28,9 @@ enum class poll_status_t
     NEW_BUS_MSG,
     NEW_STATUS_MSG
 };
-poll_status_t poll(void);
+poll_status_t poll(bool allow_refresh = true);
 
-bool write(const msg_t& msg);
+bool write(const msg_t &msg);
 
 template <typename T> bool write(uint16_t id, const T &data)
 {

@@ -13,36 +13,37 @@ constexpr uint8_t NULL_BYTE = 0x00;
 constexpr uint8_t ACK = 0x79;
 constexpr uint8_t NACK = 0x1F;
 
-// From AN[6]
-bool get_ack(void)
-{
-    uint8_t res = 0;
-    ExitOnFail(Prog_API::spi_transfer(&NULL_BYTE, &res, sizeof(NULL_BYTE)));
+// // From AN[6]
+// bool get_ack(void)
+// {
+    
+//     uint8_t res = 0;
+//     ExitOnFail(Prog_API::spi_transfer(&NULL_BYTE, &res, sizeof(NULL_BYTE)));
 
-    // from AN[6] - loop until we receive either ACK or NACK
-    for (;;)
-    {
-        ExitOnFail(Prog_API::spi_transfer(&NULL_BYTE, &res, sizeof(NULL_BYTE)));
+//     // from AN[6] - loop until we receive either ACK or NACK
+//     for (;;)
+//     {
+//         ExitOnFail(Prog_API::spi_transfer(&NULL_BYTE, &res, sizeof(NULL_BYTE)));
 
-        if (res == ACK)
-        {
-            // reply with ACK of our own
-            ExitOnFail(Prog_API::spi_transfer(&ACK, &res, sizeof(ACK)));
-            return true;
-        }
+//         if (res == ACK)
+//         {
+//             // reply with ACK of our own
+//             ExitOnFail(Prog_API::spi_transfer(&ACK, &res, sizeof(ACK)));
+//             return true;
+//         }
 
-        if (res == NACK)
-        {
-            std::cerr << "Received NACK" << std::endl;
+//         if (res == NACK)
+//         {
+//             std::cerr << "Received NACK" << std::endl;
 
-            // reply with ACK of our own (not a mistake - see AN[6])
-            ExitOnFail(Prog_API::spi_transfer(&ACK, &res, sizeof(ACK)));
-            return false;
-        }
-    }
+//             // reply with ACK of our own (not a mistake - see AN[6])
+//             ExitOnFail(Prog_API::spi_transfer(&ACK, &res, sizeof(ACK)));
+//             return false;
+//         }
+//     }
 
-    return false; // never reached
-}
+//     return false; // never reached
+// }
 
 bool bank1_erase(void)
 {
@@ -50,7 +51,7 @@ bool bank1_erase(void)
 
     ExitOnFail(Prog_API::spi_transfer(command, nullptr, sizeof(command)));
 
-    ExitOnFail(get_ack());
+    ExitOnFail(Prog_API::get_ack());
 
     // AN[25] erase bank 1
     constexpr uint16_t n_pages = 0xFFFE;
@@ -62,7 +63,7 @@ bool bank1_erase(void)
     ExitOnFail(Prog_API::spi_transfer(mosi_data, nullptr, sizeof(mosi_data)));
 
     // Wait for ACK or NACK
-    ExitMsgOnFail(get_ack(),
+    ExitMsgOnFail(Prog_API::get_ack(),
                   "bank1_erase(): bootloader rejected bank erase with NACK");
 
     return true;
@@ -74,8 +75,8 @@ bool write_unprotect(void)
 
     ExitOnFail(Prog_API::spi_transfer(command, nullptr, sizeof(command)));
 
-    ExitOnFail(get_ack());
-    ExitOnFail(get_ack());
+    ExitOnFail(Prog_API::get_ack());
+    ExitOnFail(Prog_API::get_ack());
 
     return true;
 }
@@ -87,7 +88,7 @@ bool sync_frame(void)
 
     ExitOnFail(res == MISO_SOF);
 
-    ExitOnFail(get_ack());
+    ExitOnFail(Prog_API::get_ack());
 
     return true;
 }
@@ -112,7 +113,7 @@ bool write_memory(uint32_t addr, uint8_t *data, uint16_t len)
 
     ExitOnFail(Prog_API::spi_transfer(start_data, nullptr, sizeof(start_data)));
 
-    ExitOnFail(get_ack());
+    ExitOnFail(Prog_API::get_ack());
 
     uint8_t addr_data[5] = {static_cast<uint8_t>((addr >> 24) & 0xFF),
                             static_cast<uint8_t>((addr >> 16) & 0xFF),
@@ -123,7 +124,7 @@ bool write_memory(uint32_t addr, uint8_t *data, uint16_t len)
 
     ExitOnFail(Prog_API::spi_transfer(addr_data, nullptr, sizeof(addr_data)));
 
-    ExitOnFail(get_ack());
+    ExitOnFail(Prog_API::get_ack());
 
     // maximum required length is (1 byte for length) + (up to 256 bytes data) +
     // (1 byte checksum) = 258 bytes
@@ -149,7 +150,7 @@ bool write_memory(uint32_t addr, uint8_t *data, uint16_t len)
 
     ExitOnFail(Prog_API::spi_transfer(mosi_data, nullptr, put_idx));
 
-    ExitOnFail(get_ack());
+    ExitOnFail(Prog_API::get_ack());
     return true;
 }
 } // namespace Boot_API

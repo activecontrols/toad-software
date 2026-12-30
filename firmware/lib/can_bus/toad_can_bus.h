@@ -119,6 +119,13 @@ struct __attribute__((packed)) msg_error_t {
   error_code_t code;
   char msg[62]; // null-terminated message string
 };
+
+// G4 will attempt to obtain ack from the target H7
+// The G4 responds with msg_error_t to indicate either success (ACK) or failure (NACK)
+struct __attribute__((packed)) msg_get_ack_t 
+{
+  static constexpr uint8_t cmd_id = 0x36;
+};
 } // namespace CAN_Programmer
 
 // RESERVED for Extended Command Format (ID range 0b0111_XXXX)

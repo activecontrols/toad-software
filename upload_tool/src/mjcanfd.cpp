@@ -130,8 +130,26 @@ bool read_hex(const char **data, void *out, unsigned int max_size,
     return true;
 }
 
-poll_status_t poll(void)
+poll_status_t poll(bool allow_refresh)
 {
+    static auto last_status_time = std::chrono::steady_clock::now();
+
+    auto now = std::chrono::steady_clock::now();
+    if (allow_refresh && std::chrono::duration_cast<std::chrono::milliseconds>(
+                             now - last_status_time)
+                                 .count() >= 500)
+    {
+        // The MJCanFD has a weird quirk where the firmware stops emitting
+        // received messages if you haven't sent any commands over USB for over
+        // 1 second
+        // This code emits a "can status" every 500ms to make sure the
+        // connection never goes quiet
+
+        last_status_time = now;
+        serial.print("can status\n");
+        receive_status();
+    }
+
     if (!serial.available())
     {
         return poll_status_t::NO_CHANGE;
@@ -187,7 +205,7 @@ poll_status_t poll(void)
 static std::string receive_status(unsigned long timeout_ms)
 {
     auto start = std::chrono::steady_clock::now();
-    while (poll() != poll_status_t::NEW_STATUS_MSG)
+    while (poll(false) != poll_status_t::NEW_STATUS_MSG)
     {
         auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - start);

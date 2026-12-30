@@ -55,7 +55,7 @@ size_t Serial::read(char *out, size_t len)
     if (!is_open())
         return 0;
 
-    sp_return res = sp_blocking_read(port, out, len, 1000);
+    sp_return res = sp_blocking_read(port, out, len, 10000);
 
     if (res >= 0)
     {
