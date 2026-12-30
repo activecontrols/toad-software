@@ -9,7 +9,7 @@
 using namespace CAN_Programmer;
 
 /*
-For Serial communications: messages are sent as follows:
+For USB communications: messages are sent as follows:
 raw_data[0] = len
 raw_data[1] = cmd_id
 raw_data[2:end] = data[0:end]
@@ -19,6 +19,10 @@ id.
 
 All communications are initiated from the host side, and the G4 is expected to
 reply to every message.
+
+For CAN communications:
+data_phase[0] = cmd_id
+data_phase[1:end] = data
 
 */
 
@@ -239,15 +243,25 @@ bool receive_frame(void)
     }
     else if (cmd_medium == medium_t::MJCANFD)
     {
-        MJCanFD::msg_t msg = {};
+        for (;;)
+        {
+            MJCanFD::msg_t msg = {};
 
-        ExitMsgOnFail(MJCanFD::read(msg, 10000), TIMED_OUT_MSG);
+            ExitMsgOnFail(MJCanFD::read(msg, 10000), TIMED_OUT_MSG);
 
-        ExitOnFail(msg.len != 0);
+            if (msg.id != CAN_ID_GSE)
+            {
+                // skip messages not directed at gse
+                continue;
+            }
 
-        recv_len = msg.len;
-        recv_id = msg.data[0];
-        memcpy(recv_buf, msg.data + 1, msg.len - 1);
+            ExitOnFail(msg.len != 0);
+
+            recv_len = msg.len;
+            recv_id = msg.data[0];
+            memcpy(recv_buf, msg.data + 1, msg.len - 1);
+            break;
+        }
         return true;
     }
     else

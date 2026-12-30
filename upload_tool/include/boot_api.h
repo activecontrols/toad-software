@@ -20,5 +20,6 @@ bool write_memory(uint32_t addr, uint8_t *data, uint16_t len);
 // len must be nonzero and no greater than 256 bytes
 bool read_memory(uint32_t addr, uint8_t *out, uint16_t len);
 
+// Get command - get a list of commands supported by the bootloader
 bool get_commands(uint8_t &version, std::vector<uint8_t> &commands);
 } // namespace Boot_API

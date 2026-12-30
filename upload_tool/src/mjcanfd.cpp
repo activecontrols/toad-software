@@ -13,7 +13,11 @@
 namespace MJCanFD
 {
 
-static std::queue<msg_t> receive_queue; // queue for receiving the bus messages
+// Queue for receiving the bus messages
+// The MJCANFD can sporatically emit received messages, therefore this queue
+// holds them until they are processed
+static std::queue<msg_t> receive_queue;
+
 static std::string last_message = "";
 static std::string current_msg = "";
 
@@ -21,15 +25,14 @@ static std::string receive_status(unsigned long timeout_ms = 100);
 
 bool begin(void)
 {
-    // check that the mjcanfd is connected and responsive
+    // Check that the mjcanfd is connected and responsive
 
-    serial.print("conf get can.bitrate\n");
+    serial.print("can off\n");
 
-    // we should get some response from the mjcanfd
-    ExitOnFail(receive_status() != "");
+    // status may not be OK if the CAN is already in busoff mode
+    auto status = receive_status();
 
-    // we should not get a response because we haven't send anything new
-    ExitOnFail(receive_status() == "");
+    ExitOnFail((status == "ERR already in BusOff") || (status == "OK"));
 
     return true;
 }
@@ -49,7 +52,10 @@ bool configure(const char *settings_fp)
     serial.print("conf default\n");
     ExitOnFail(receive_status() == "OK");
 
-    // Set settings according to the configuration file
+    // The configuration file contains settings in the format
+    // <field> <value>
+    // <field> <value>
+    // ... and so on
     std::ifstream file(settings_fp);
 
     // Verify the file opened successfully
@@ -170,7 +176,6 @@ poll_status_t poll(bool allow_refresh)
         current_msg.clear();
 
         const char *msg_str = last_message.c_str();
-        uint16_t id_big_endian;
         uint8_t data[sizeof(msg_t::data)];
 
         if ((last_message.length() > 4) && (strncmp(msg_str, "rcv ", 4) == 0))
@@ -178,13 +183,25 @@ poll_status_t poll(bool allow_refresh)
             unsigned int bytes_written = 0;
 
             msg_str += 4; // skip past the "rcv "
-            read_hex(&msg_str, &id_big_endian, sizeof(id_big_endian),
-                     bytes_written);
+
+            // parse the hex id (big endian)
+            uint32_t id_little_endian = 0;
+            while (*msg_str)
+            {
+                // If space is found, skip over it
+                if (*msg_str == ' ')
+                {
+                    ++msg_str;
+                    break;
+                }
+
+                id_little_endian =
+                    (id_little_endian << 4) | parse_hex_nybble(*msg_str);
+                ++msg_str;
+            }
+
             read_hex(&msg_str, data, sizeof(data), bytes_written);
 
-            // big to little endian
-            uint16_t id_little_endian =
-                ((id_big_endian << 8) & 0xFF) | ((id_big_endian >> 8) & 0xFF);
             receive_queue.push(msg_t(id_little_endian, bytes_written, data));
 
             return poll_status_t::NEW_BUS_MSG;
