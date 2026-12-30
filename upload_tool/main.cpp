@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <stdint.h>
@@ -17,7 +18,9 @@ Serial serial;
 
 using namespace CAN_Programmer;
 
-bool program(FILE *f);
+bool upload(FILE *f);
+bool program(FILE *f, uint32_t start_addr, long file_size);
+bool verify(FILE *f, uint32_t start_addr, long file_size);
 
 int main(int argc, char *argv[])
 {
@@ -78,14 +81,14 @@ int main(int argc, char *argv[])
         return -1;
     }
 
-    program(f);
+    upload(f);
 
     fclose(f);
     serial.close();
     return 0;
 }
 
-bool program(FILE *f)
+bool upload(FILE *f)
 {
     // Determine file size
     fseek(f, 0, SEEK_END);
@@ -107,7 +110,7 @@ bool program(FILE *f)
     std::cout << "SYNC frame achieved!" << std::endl;
 
     std::cout << "Removing write protection" << std::endl;
-    
+
     ExitOnFail(Boot_API::write_unprotect());
 
     std::cout << "Write protection removed" << std::endl;
@@ -119,7 +122,31 @@ bool program(FILE *f)
     std::cout << "Erased bank 1" << std::endl;
 
     constexpr uint32_t bank1_start = 0x08000000;
-    uint32_t write_addr = bank1_start;
+
+    ExitOnFail(program(f, bank1_start, file_size));
+
+    std::cout << "\nProgram complete" << std::endl;
+
+    std::cout << "\nVerifying..." << std::endl;
+
+    ExitOnFail(verify(f, bank1_start, file_size));
+
+    std::cout << "\nVerification complete" << std::endl;
+
+    // If we made it this far (upload success), then we can safely enter
+    // application firmware
+    Prog_API::enter_app();
+
+    std::cout << "Target reset into application firmware" << std::endl;
+
+    return true;
+}
+
+bool program(FILE *f, uint32_t start_addr, long file_size)
+{
+    rewind(f);
+
+    uint32_t write_addr = start_addr;
     uint8_t tmp[256];
 
     constexpr int bar_width = 20; // 20 chars = 1 char per 5%
@@ -145,7 +172,7 @@ bool program(FILE *f)
 
         write_addr += read_count;
 
-        long bytes_written = static_cast<long>(write_addr - bank1_start);
+        long bytes_written = static_cast<long>(write_addr - start_addr);
         int percent = static_cast<int>((bytes_written * 100LL) / file_size);
 
         if (percent >= next_milestone)
@@ -177,13 +204,86 @@ bool program(FILE *f)
         }
     }
 
-    std::cout << "\nProgram complete" << std::endl;
+    return true;
+}
 
-    // If we made it this far (upload success), then we can safely enter
-    // application firmware
-    Prog_API::enter_app();
+bool verify(FILE *f, uint32_t start_addr, long file_size)
+{
+    rewind(f);
 
-    std::cout << "Target reset into application firmware" << std::endl;
+    uint32_t read_addr = start_addr;
+    uint8_t file_buf[256];
+    uint8_t flash_buf[256];
+
+    constexpr int bar_width = 20; // 20 chars = 1 char per 5%
+    int next_milestone = 0;
+
+    for (;;)
+    {
+        size_t read_count = fread(file_buf, 1, sizeof(file_buf), f);
+
+        if (read_count == 0)
+        {
+            if (!feof(f))
+            {
+                std::cerr << "\nGot error when reading from file:" << ferror(f)
+                          << std::endl;
+                return false;
+            }
+            break;
+        }
+
+        ExitMsgOnFail(Boot_API::read_memory(read_addr, flash_buf, read_count),
+                      "verify(): Boot_API::read_memory() failed");
+
+        if (memcmp(file_buf, flash_buf, read_count) != 0)
+        {
+            for (size_t i = 0; i < read_count; ++i)
+            {
+                if (file_buf[i] != flash_buf[i])
+                {
+                    std::cerr << "\nVerification failed at 0x" << std::hex
+                              << (read_addr + i) << ": expected 0x"
+                              << static_cast<unsigned>(file_buf[i])
+                              << ", got 0x"
+                              << static_cast<unsigned>(flash_buf[i]) << std::dec
+                              << std::endl;
+                    break;
+                }
+            }
+            return false;
+        }
+
+        read_addr += read_count;
+
+        long bytes_verified = static_cast<long>(read_addr - start_addr);
+        int percent = static_cast<int>((bytes_verified * 100LL) / file_size);
+
+        if (percent >= next_milestone)
+        {
+            int display_percent = (percent / 5) * 5;
+            int filled = (display_percent * bar_width) / 100;
+
+            std::cout << "\r[" << std::string(filled, '#')
+                      << std::string(bar_width - filled, '-') << "] "
+                      << std::setw(3) << display_percent << "% ("
+                      << bytes_verified << "/" << file_size << " bytes)"
+                      << std::flush;
+
+            next_milestone = display_percent + 5;
+        }
+
+        if (read_count != sizeof(file_buf))
+        {
+            if (!feof(f))
+            {
+                std::cerr << "\nGot error when reading from file:" << ferror(f)
+                          << std::endl;
+                return false;
+            }
+            break;
+        }
+    }
 
     return true;
 }

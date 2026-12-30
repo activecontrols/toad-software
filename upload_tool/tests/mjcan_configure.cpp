@@ -5,13 +5,19 @@
 
 Serial serial;
 
-bool test(void);
+bool test(const char *port);
 
-int main(void) { return test() ? 0 : -1; }
-
-bool test(void)
+int main(int argc, char *argv[])
 {
-    ExitOnFail(serial.open("/dev/ttyACM1"));
+    const char *port = (argc > 1) ? argv[1] : "/dev/ttyACM1";
+    bool ok = test(port);
+    serial.close();
+    return ok ? 0 : -1;
+}
+
+bool test(const char *port)
+{
+    ExitOnFail(serial.open(port));
 
     ExitMsgOnFail(MJCanFD::begin(), "MJCanFD::begin() fail");
 

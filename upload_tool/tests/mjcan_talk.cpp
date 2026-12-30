@@ -7,9 +7,9 @@
 
 Serial serial;
 
-bool test(void)
+bool test(const char *port)
 {
-    ExitOnFail(serial.open("/dev/ttyACM1"));
+    ExitOnFail(serial.open(port));
 
     ExitOnFail(MJCanFD::begin());
 
@@ -41,4 +41,10 @@ bool test(void)
     return true;
 }
 
-int main(void) { return test() ? 0 : -1; }
+int main(int argc, char *argv[])
+{
+    const char *port = (argc > 1) ? argv[1] : "/dev/ttyACM1";
+    bool ok = test(port);
+    serial.close();
+    return ok ? 0 : -1;
+}

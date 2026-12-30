@@ -3,6 +3,19 @@
 #include "util.h"
 #include <cstring>
 
+
+static bool write_word(uint32_t x)
+{
+    uint8_t data[5] = {static_cast<uint8_t>((x >> 24) & 0xFF),
+                       static_cast<uint8_t>((x >> 16) & 0xFF),
+                       static_cast<uint8_t>((x >> 8) & 0xFF),
+                       static_cast<uint8_t>(x & 0xFF)};
+
+    data[4] = data[0] ^ data[1] ^ data[2] ^ data[3];
+
+    return Prog_API::spi_transfer(data, nullptr, sizeof(data));
+}
+
 namespace Boot_API
 {
 // start-of-frame bytes
@@ -12,38 +25,6 @@ constexpr uint8_t MISO_SOF = 0xA5;
 constexpr uint8_t NULL_BYTE = 0x00;
 constexpr uint8_t ACK = 0x79;
 constexpr uint8_t NACK = 0x1F;
-
-// // From AN[6]
-// bool get_ack(void)
-// {
-    
-//     uint8_t res = 0;
-//     ExitOnFail(Prog_API::spi_transfer(&NULL_BYTE, &res, sizeof(NULL_BYTE)));
-
-//     // from AN[6] - loop until we receive either ACK or NACK
-//     for (;;)
-//     {
-//         ExitOnFail(Prog_API::spi_transfer(&NULL_BYTE, &res, sizeof(NULL_BYTE)));
-
-//         if (res == ACK)
-//         {
-//             // reply with ACK of our own
-//             ExitOnFail(Prog_API::spi_transfer(&ACK, &res, sizeof(ACK)));
-//             return true;
-//         }
-
-//         if (res == NACK)
-//         {
-//             std::cerr << "Received NACK" << std::endl;
-
-//             // reply with ACK of our own (not a mistake - see AN[6])
-//             ExitOnFail(Prog_API::spi_transfer(&ACK, &res, sizeof(ACK)));
-//             return false;
-//         }
-//     }
-
-//     return false; // never reached
-// }
 
 bool bank1_erase(void)
 {
@@ -115,14 +96,7 @@ bool write_memory(uint32_t addr, uint8_t *data, uint16_t len)
 
     ExitOnFail(Prog_API::get_ack());
 
-    uint8_t addr_data[5] = {static_cast<uint8_t>((addr >> 24) & 0xFF),
-                            static_cast<uint8_t>((addr >> 16) & 0xFF),
-                            static_cast<uint8_t>((addr >> 8) & 0xFF),
-                            static_cast<uint8_t>(addr & 0xFF)};
-
-    addr_data[4] = addr_data[0] ^ addr_data[1] ^ addr_data[2] ^ addr_data[3];
-
-    ExitOnFail(Prog_API::spi_transfer(addr_data, nullptr, sizeof(addr_data)));
+    ExitOnFail(write_word(addr));
 
     ExitOnFail(Prog_API::get_ack());
 
@@ -153,4 +127,70 @@ bool write_memory(uint32_t addr, uint8_t *data, uint16_t len)
     ExitOnFail(Prog_API::get_ack());
     return true;
 }
+
+bool read_memory(uint32_t addr, uint8_t *out, uint16_t len)
+{
+    ExitMsgOnFail(out != nullptr, "read_memory(): out must not be null");
+    ExitMsgOnFail(len != 0, "read_memory(): len must be nonzero");
+    ExitMsgOnFail(len <= 256,
+                  "read_memory(): len must be no greater than 256 bytes");
+
+    constexpr uint8_t start_bytes[] = {MOSI_SOF, 0x11, 0xEE};
+
+    ExitOnFail(
+        Prog_API::spi_transfer(start_bytes, nullptr, sizeof(start_bytes)));
+
+    ExitOnFail(Prog_API::get_ack());
+
+    ExitOnFail(write_word(addr));
+
+    ExitOnFail(Prog_API::get_ack());
+
+    uint8_t n = static_cast<uint8_t>(len - 1);
+    uint8_t len_bytes[2] = {n, static_cast<uint8_t>(n ^ 0xFF)};
+
+    ExitOnFail(Prog_API::spi_transfer(len_bytes, nullptr, sizeof(len_bytes)));
+
+    ExitOnFail(Prog_API::get_ack());
+
+    // Leading dummy synchronization byte before clocked read data
+    uint8_t sync_byte = 0x00;
+    ExitOnFail(Prog_API::spi_transfer(&sync_byte, nullptr, sizeof(sync_byte)));
+
+    uint8_t dummy[256] = {};
+    ExitOnFail(Prog_API::spi_transfer(dummy, out, len));
+
+    return true;
+}
+
+bool get_commands(uint8_t &version, std::vector<uint8_t> &commands)
+{
+    constexpr uint8_t start_bytes[] = {MOSI_SOF, 0x00, 0xFF};
+
+    ExitOnFail(
+        Prog_API::spi_transfer(start_bytes, nullptr, sizeof(start_bytes)));
+
+    ExitOnFail(Prog_API::get_ack());
+
+    // Dummy byte followed by N (number of bytes to follow minus 1)
+    uint8_t hdr_mosi[2] = {0x00, 0x00};
+    uint8_t hdr_miso[2] = {};
+    ExitOnFail(Prog_API::spi_transfer(hdr_mosi, hdr_miso, sizeof(hdr_mosi)));
+
+    uint8_t n = hdr_miso[1];
+    size_t payload_len = static_cast<size_t>(n) + 1;
+
+    std::vector<uint8_t> dummy(payload_len, 0x00);
+    std::vector<uint8_t> payload(payload_len, 0x00);
+    ExitOnFail(
+        Prog_API::spi_transfer(dummy.data(), payload.data(), payload_len));
+
+    ExitOnFail(Prog_API::get_ack());
+
+    version = payload[0];
+    commands.assign(payload.begin() + 1, payload.end());
+
+    return true;
+}
+
 } // namespace Boot_API
