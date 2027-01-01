@@ -12,6 +12,7 @@
 #include "TemperatureSensors.h"
 #include "ThrottleValves.h"
 #include "ValveController.h"
+#include "ec_pins.h"
 #include "fdcan_toad.h"
 #include "toad_telemetry.h"
 
@@ -79,8 +80,6 @@ void loop() {
   while (CommsSerial.available()) {
     CommandRouter::receive_byte(CommsSerial.read());
   }
-
-  delay(1);
 
   ThrottleValves::update();
 }

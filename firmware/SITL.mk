@@ -10,21 +10,33 @@ EC_FLAGS := $(CXXFLAGS) -DDTOAD_ENGINE_CONTROLLER_ONLY
 # LDFLAGS  := -luser32 -lgdi32 -ld3d11 -ldxgi -ld3dcompiler -ldwmapi -lole32 -luuid -lshlwapi -lsetupapi -lws2_32 -static
 LDFLAGS := -lws2_32
 
-# Sources
+# Sources - note that libraries are often EC/FC specific so are included manually
+# Note that we don't include fdcan as it is entirely mocked out in SITL
 SRC := $(wildcard sitl_harness/*.cpp) \
-			 src/ec_main.cpp \
-			 $(filter-out lib/fdcan/fdcan_toad.cpp, $(wildcard lib/*/*.cpp)) \
 			 sitl_harness/arduino_mock/api/String.cpp \
 			 sitl_harness/arduino_mock/api/Stream.cpp \
 			 $(wildcard sitl_harness/arduino_mock/*.cpp) \
-			 $(wildcard sitl_harness/hardware_sim/*/*.cpp)
+			 $(wildcard sitl_harness/hardware_sim/*/*.cpp) \
+			 $(wildcard lib/error_counters/*.cpp) \
+			 $(wildcard lib/serial_comms/*.cpp)
 
 # TODO - ideally we don't use String.cpp, newlib_mock.cpp, or Stream.cpp
 
+SRC_FC := $(SRC) src/fc_main.cpp
+SRC_EC := $(SRC) src/ec_main.cpp \
+					$(wildcard lib/pressure_sensors/*.cpp) \
+          $(wildcard lib/RS485/*.cpp) \
+					$(wildcard lib/solenoid_valves/*.cpp) \
+					$(wildcard lib/spark/*.cpp) \
+					$(wildcard lib/temperature_sensors/*.cpp) \
+					$(wildcard lib/throttle_valves/*.cpp) \
+					$(wildcard lib/tvc_actuators/*.cpp) \
+					$(wildcard lib/valve_controller/*.cpp) \
+
 # Build paths
 BUILD_DIR := sitl_harness/build
-OBJ_FC := $(patsubst %.cpp,$(BUILD_DIR)/fc/%.o,$(SRC))
-OBJ_EC := $(patsubst %.cpp,$(BUILD_DIR)/ec/%.o,$(SRC))
+OBJ_FC := $(patsubst %.cpp,$(BUILD_DIR)/fc/%.o,$(SRC_FC))
+OBJ_EC := $(patsubst %.cpp,$(BUILD_DIR)/ec/%.o,$(SRC_EC))
 
 TARGET := sitl_fc.exe sitl_ec.exe
 
