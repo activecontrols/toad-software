@@ -31,7 +31,7 @@ uint32_t CAN::tx_free_count(void) {
 }
 
 int CAN::write(arduino::CanMsg const &msg) {
-  hfdcan.bus->rx_data.push(msg);
+  hfdcan.bus->tx_data.push(msg);
   return 1;
 }
 

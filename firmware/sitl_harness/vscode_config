@@ -1,8 +1,9 @@
 {
   "name": "SITL",
   "includePath": [
-    "${workspaceFolder}/sitl_harness",
-    "${workspaceFolder}/sitl_harness/arduino_mock"
+    "${workspaceFolder}/sitl_harness/**",
+    "${workspaceFolder}/sitl_harness/arduino_mock",
+    "${workspaceFolder}/lib/**"
   ],
   "defines": [],
   "compilerPath": "g++",

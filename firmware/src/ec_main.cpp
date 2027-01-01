@@ -82,6 +82,10 @@ void loop() {
   }
 
   ThrottleValves::update();
+
+  CanMsg msg(0, 4, (const uint8_t *)"abcd");
+  can_fc.write(msg);
+  delay(500);
 }
 
 // TODO - these?

@@ -56,6 +56,11 @@ void loop() {
   while (CommsSerial.available()) {
     CommandRouter::receive_byte(CommsSerial.read());
   }
+
+  if (can_ec.available()) {
+    CanMsg msg = can_ec.read();
+    CommsSerial.printf("Got msg with len=%d from EC.\n", msg.data_length);
+  }
 }
 
 struct flight_frame_t {

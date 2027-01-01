@@ -2,7 +2,6 @@
 
 #include "sitl_hardware.h"
 #include "sitl_platform.h"
-#include "stdio.h"
 
 #define FLIGHT_RADIO_RX_PORT 8000 // rx from localhost::8000
 #define FLIGHT_RADIO_TX_PORT 8001 // tx to localhost::8001

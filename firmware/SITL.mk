@@ -3,7 +3,7 @@ INCLUDES := sitl_harness sitl_harness/arduino_mock $(wildcard lib/*) $(wildcard 
 DEFINES  := SERIAL_RX_BUFFER_SIZE=1024 SERIAL_TX_BUFFER_SIZE=1024 RADIO_BAUD=57600 ARDUINO=10808 SITL_EXCLUDE
 CXXFLAGS := $(addprefix -I, $(INCLUDES)) $(addprefix -D, $(DEFINES)) -MMD -MP -g
 FC_FLAGS := $(CXXFLAGS) -DTOAD_FLIGHT_CONTROLLER_ONLY
-EC_FLAGS := $(CXXFLAGS) -DDTOAD_ENGINE_CONTROLLER_ONLY
+EC_FLAGS := $(CXXFLAGS) -DTOAD_ENGINE_CONTROLLER_ONLY
 
 # the majority of this is just windows libraries
 # the -static is because we were pulling in the wrong C++ .dlls (from the RUST ESP32 project), resulting in crazy crashes
