@@ -3,5 +3,6 @@
 #include "minicoro.h"
 
 namespace FlightRadio {
-void flight_radio_task(mco_coro *co);
+void init();
+void periodic();
 } // namespace FlightRadio

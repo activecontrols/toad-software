@@ -7,7 +7,7 @@
 #define MINICORO_IMPL
 #include "minicoro.h"
 
-void ec_task(mco_coro *co) {
+void stm32_task(mco_coro *co) {
   setup();
 
   while (true) {
@@ -20,11 +20,14 @@ struct SITL_sensors_t {
 };
 
 #define SENSOR_INPUT_PORT 8002 // rx from localhost::8002
-void sensor_update_task(mco_coro *co) {
+void sim_update_task(mco_coro *co) {
   UDP_Socket::socket_handle_t sock = UDP_Socket::open_socket(SENSOR_INPUT_PORT);
+  FlightRadio::init();
 
   while (true) {
     mco_yield(mco_running());
+
+    FlightRadio::periodic();
 
     // check for UDP packet
     // Receive UDP datagram
@@ -49,40 +52,28 @@ void sensor_update_task(mco_coro *co) {
 int sitl_entry() {
   UDP_Socket::init();
 
-  mco_desc desc_ec_coro = mco_desc_init(ec_task, 0);
-  mco_desc desc_serial_coro = mco_desc_init(FlightRadio::flight_radio_task, 0);
-  mco_desc desc_sensor_coro = mco_desc_init(sensor_update_task, 0);
+  mco_desc desc_stm32_coro = mco_desc_init(stm32_task, 0);
+  mco_desc desc_sim_coro = mco_desc_init(sim_update_task, 0);
 
-  mco_coro *ec_coro;
-  if (mco_create(&ec_coro, &desc_ec_coro) != MCO_SUCCESS) {
-    printf("Failed to create EC coro.");
+  mco_coro *stm32_coro;
+  if (mco_create(&stm32_coro, &desc_stm32_coro) != MCO_SUCCESS) {
+    printf("Failed to create STM32 coro.");
     return 1;
   }
 
-  mco_coro *serial_coro;
-  if (mco_create(&serial_coro, &desc_serial_coro) != MCO_SUCCESS) {
-    printf("Failed to create Serial coro.");
+  mco_coro *sim_coro;
+  if (mco_create(&sim_coro, &desc_sim_coro) != MCO_SUCCESS) {
+    printf("Failed to create sim coro.");
     return 1;
   }
 
-  mco_coro *sensor_update_coro;
-  if (mco_create(&sensor_update_coro, &desc_sensor_coro) != MCO_SUCCESS) {
-    printf("Failed to create sensor update coro.");
-    return 1;
+  while (true) {
+    mco_resume(stm32_coro);
+    mco_resume(sim_coro);
   }
 
-  bool done = false;
-  while (!done) {
-    mco_resume(ec_coro);
-    if (mco_status(ec_coro) == MCO_DEAD) {
-      done = true;
-    }
-    mco_resume(serial_coro);
-    mco_resume(sensor_update_coro);
-  }
-
-  mco_destroy(ec_coro);
-  mco_destroy(serial_coro);
+  mco_destroy(stm32_coro);
+  mco_destroy(sim_coro);
 
   UDP_Socket::cleanup();
 
